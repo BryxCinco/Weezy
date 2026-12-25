@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: "Find a restroom you can reach in time. Works offline, with no account.",
   manifest: "./manifest.webmanifest",
   appleWebApp: { capable: true, title: "Weezy", statusBarStyle: "default" },
-  icons: { icon: "./icon-192.png", apple: "./icon-180.png" },
+  icons: { icon: "./favicon.png", apple: "./icon-180.png" },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ff8a85" };
 

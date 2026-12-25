@@ -25,6 +25,11 @@ const PATHS = {
   other: <><circle cx="6" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="18" cy="12" r="1" /></>,
   swap: <path d="M8 4v15M4 15l4 4 4-4M16 20V5M12 9l4-4 4 4" />,
 };
+/** The mark: a roll of paper with the W as a route */
+export function Logo({ size }: { size: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={process.env.NEXT_PUBLIC_PREVIEW ? "./logo.svg" : "/logo.svg"} alt="" width={size} height={size} className="shrink-0" />;
+}
 export type IconName = keyof typeof PATHS;
 export function Icon({ name, size = 24, bold }: { name: IconName; size?: number; bold?: boolean }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={bold ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" className="shrink-0">{PATHS[name]}</svg>;

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MapLabel, MapView } from "@/components/map/StreetMap";
-import { Chip, Icon, type IconName } from "@/components/ui";
+import { Chip, Icon, Logo, type IconName } from "@/components/ui";
 import { Add, NeedsForm, Received, Saved } from "@/components/views/Lists";
 import { Ask, NEW_TALK, type Talk } from "@/components/views/Ask";
 import { Find } from "@/components/views/Find";
@@ -173,7 +173,7 @@ export function Weezy() {
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-paper">
       <header className="hidden min-h-[68px] items-center gap-6 border-b border-line px-7 md:flex">
-        <a href="#map" className="font-brand text-[32px] leading-none text-red">Weezy</a>
+        <a href="#map" className="flex items-center gap-1.5 font-brand text-[32px] leading-none text-red"><Logo size={50} />Weezy</a>
         <nav aria-label="Main" className="flex flex-1 gap-1">
           {TABS.map((t) => <a key={t.to} href={`#${t.to}`} aria-current={t.to === tab ? "page" : undefined} className={`grid h-11 place-items-center rounded-[10px] px-3.5 ${t.to === tab ? "bg-pale font-bold" : "font-medium"}`}>{t.label}</a>)}
         </nav>
@@ -243,7 +243,7 @@ export function Weezy() {
       {welcome && view === "map" && (
         <div role="dialog" aria-modal="true" aria-labelledby="hello" className="fixed inset-0 z-[2000] flex items-end md:items-center md:justify-center" style={{ background: "rgb(36 19 23 / 0.45)" }}>
           <div className="w-full rounded-t-3xl bg-paper px-6 pb-[max(28px,env(safe-area-inset-bottom))] pt-7 md:max-w-md md:rounded-3xl md:pb-7">
-            <p className="font-brand text-[46px] leading-none text-red">Weezy</p>
+            <p className="-ml-2 flex items-center gap-1.5 font-brand text-[46px] leading-none text-red"><Logo size={78} />Weezy</p>
             <h1 id="hello" className="h-title mt-3.5">Find a restroom you can reach in time.</h1>
             <p className="mb-5 mt-2.5 text-[17px]">Your location is used to measure the walk. It stays on this device, and there is no account.</p>
             <button type="button" autoFocus className="btn-main w-full" onClick={() => enter(true)}>Use my location</button>

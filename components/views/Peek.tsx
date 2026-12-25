@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { LocateProblem } from "./Find";
-import { Icon } from "@/components/ui";
+import { Icon, Logo } from "@/components/ui";
 import { showMeters } from "@/lib/geo";
 import { describe, type Result } from "@/lib/restrooms";
 import type { Store } from "@/hooks/use-weezy";
@@ -65,7 +65,7 @@ export function TopBar({ w, count, open, go }: { w: Store; count: number; open: 
   return (
     <div className="flex gap-2 px-2.5 pt-[max(10px,env(safe-area-inset-top))] md:hidden">
       <button type="button" onClick={open} className="flex h-[52px] min-w-0 flex-1 items-center gap-2.5 rounded-2xl border border-line bg-paper px-4 text-left">
-        <span className="font-brand text-[24px] leading-none text-red">Weezy</span>
+        <span className="-ml-2 flex items-center gap-1 font-brand text-[24px] leading-none text-red"><Logo size={38} />Weezy</span>
         <span className="min-w-0 flex-1 truncate border-l border-line pl-3 font-medium">{w.spot.name}</span>
       </button>
       <button type="button" aria-label={count ? `Filters, ${count} on` : "Filters"} onClick={() => go("needs")} className={`relative grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl border ${count ? "border-ink bg-salmon text-onsalmon" : "border-line bg-paper"}`}><Icon name="settings" />{count > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[12px] font-bold text-paper">{count}</span>}</button>
