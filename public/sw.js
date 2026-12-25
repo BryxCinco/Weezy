@@ -1,7 +1,7 @@
 // Keeps Weezy working without internet. Map squares are stored as they are opened.
 // Pages: newest first, stored copy when offline.
 // Files with a hash in their name never change, so the stored copy is used at once.
-const CACHE = "weezy-v3";
+const CACHE = "weezy-v4";
 const CORE = ["/", "/manifest.webmanifest", "/icon-192.png", "/logo.svg", "/data/index.json", "/data/land.json", "/data/places.json", "/data/restrooms.json"];
 
 self.addEventListener("install", (e) => {
