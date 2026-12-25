@@ -48,3 +48,8 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
 .dark .tiles.osm-dark { filter: invert(0.92) hue-rotate(160deg) saturate(0.5) brightness(0.95); }
 /* Room for the row of place buttons above the zoom buttons */
 .with-chips .leaflet-top { top: 54px; }
+/* On a phone the map lies under the sheet, so its credit line sits right above it. Pinching replaces the zoom buttons. */
+@media (max-width: 767px) {
+  .leaflet-bottom { bottom: var(--under, 0px); }
+  .leaflet-control-zoom { display: none; }
+}

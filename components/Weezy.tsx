@@ -8,6 +8,7 @@ import { Add, NeedsForm, Received, Saved } from "@/components/views/Lists";
 import { Ask, NEW_TALK, type Talk } from "@/components/views/Ask";
 import { Find } from "@/components/views/Find";
 import { About, Help, Privacy } from "@/components/views/Info";
+import { Peek, TopBar } from "@/components/views/Peek";
 import { Place } from "@/components/views/Place";
 import { Settings } from "@/components/views/Settings";
 import { Trip } from "@/components/views/Trip";
@@ -35,7 +36,12 @@ const useDark = (look: "light" | "dark" | "auto") => {
   const night = useSyncExternalStore((f) => { const m = matchMedia("(prefers-color-scheme: dark)"); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, () => matchMedia("(prefers-color-scheme: dark)").matches, () => false);
   return look === "dark" || (look === "auto" && night);
 };
+const useWide = () => useSyncExternalStore((f) => { const m = matchMedia("(min-width: 768px)"); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, () => matchMedia("(min-width: 768px)").matches, () => true);
 const useOnline = () => useSyncExternalStore((f) => { window.addEventListener("online", f); window.addEventListener("offline", f); return () => { window.removeEventListener("online", f); window.removeEventListener("offline", f); }; }, () => navigator.onLine, () => true);
+
+function Locate({ live, onClick, className }: { live: boolean; onClick: () => void; className: string }) {
+  return <button type="button" aria-label="Go to my location" onClick={onClick} className={`grid h-12 w-12 place-items-center rounded-full border border-line bg-paper ${live ? "text-[#2f6fde]" : "text-red"} ${className}`}><Icon name="locate" bold /></button>;
+}
 
 export function Weezy() {
   const w = useWeezy();
@@ -54,11 +60,24 @@ export function Weezy() {
   const [pointing, setPointing] = useState(false);
   const [welcome, setWelcome] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const depth = useRef(0);
+  // On a phone the map fills the screen and the rest lies on top as a sheet: low, normal or tall
+  const wide = useWide();
+  const [sheet, setSheet] = useState<-1 | 0 | 1>(0);
+  const top = useRef<HTMLDivElement>(null);
+  const drag = useRef<number | null>(null);
+  /** The parts of the map that are covered, so that routes stay in the free part */
+  const covered = useCallback(() => {
+    const over = panel.current, map = over?.previousElementSibling?.getBoundingClientRect();
+    const bars = top.current?.offsetHeight ?? 0;
+    if (!over?.offsetHeight || !map || matchMedia("(min-width: 768px)").matches) return { top: bars, bottom: 0 };
+    return { top: bars, bottom: Math.max(0, Math.min(map.bottom - over.getBoundingClientRect().top, map.height * 0.62)) };
+  }, []);
 
   const go = useCallback((to: string) => { depth.current++; window.location.hash = to; }, []);
   const back = useCallback(() => { if (depth.current > 0) { depth.current--; window.history.back(); } else window.location.hash = "map"; }, []);
-  useEffect(() => { panel.current?.scrollTo(0, 0); if (view !== "map") setPointing(false); }, [hash, view]);
+  useEffect(() => { scroller.current?.scrollTo(0, 0); if (view !== "map") setPointing(false); setSheet(0); }, [hash, view]);
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   const { stop } = nav;
   useEffect(() => { if (view !== "walk") stop(); }, [view, stop]);
@@ -144,8 +163,12 @@ export function Weezy() {
   const missing = (view === "place" || view === "walk") && !cr && !!world;
   const tab = view === "place" || view === "walk" || view === "needs" || view === "add" || view === "get" ? "map" : page ? "options" : view;
   const walking = !!nav.walk && !nav.arrived;
-  // On a phone the map takes the top part; long forms get the whole screen
-  const mapHeight = page || view === "needs" || view === "saved" ? "hidden md:block" : walking ? "h-[58%]" : view === "ask" && talk.turns.length === 0 ? "h-[24%]" : view === "place" ? "h-[34%]" : "h-[42%]";
+  // Forms and pages have no map behind them on a phone
+  const plain = page || view === "needs" || view === "saved";
+  const floating = view === "map" && !pointing && sheet !== 1;
+  const filters = (needs.kinds?.length ?? 0) + NEED_KEYS.filter((k) => needs[k]).length;
+  const size = plain ? "inset-0" : floating ? "inset-x-0 bottom-0 pointer-events-none" : pointing ? "hidden" : `inset-x-0 bottom-0 rounded-t-3xl border-t border-line ${sheet === 1 ? "h-[90%]" : sheet === -1 ? "h-[132px]" : walking ? "max-h-[55%]" : view === "ask" && talk.turns.length === 0 ? "h-[72%]" : "h-[50%]"}`;
+  const slide = (by: number) => setSheet((n) => (view === "map" ? (by > 0 ? 1 : 0) : (Math.max(-1, Math.min(1, n + by)) as -1 | 0 | 1)));
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-paper">
@@ -157,13 +180,16 @@ export function Weezy() {
         <a href="#add" className="btn min-h-11 bg-salmon px-4 font-bold text-onsalmon">Add a restroom</a>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className={`${mapHeight} ${view === "map" && !pointing ? "with-chips" : ""} relative shrink-0 md:order-2 md:h-auto md:flex-1 md:shrink ${page ? "md:hidden" : ""}`}>
-          <StreetMap view={mapView} world={world} dark={dark} online={online && (settings.onlineMap || w.hasStreets(from) === null) && !process.env.NEXT_PUBLIC_PREVIEW} onPick={pick} onCenter={setCenter} onView={w.seeView} country={w.country} />
+      <div className="relative flex min-h-0 flex-1 md:flex-row">
+        <div className={`${plain ? "hidden md:block" : ""} ${view === "map" && !pointing ? "with-chips" : ""} absolute inset-x-0 top-0 z-0 ${floating ? "-bottom-[90px]" : "bottom-0"} md:relative md:inset-auto md:order-2 md:flex-1 ${page ? "md:hidden" : ""}`}>
+          <StreetMap view={mapView} world={world} dark={dark} online={online && (settings.onlineMap || w.hasStreets(from) === null) && !process.env.NEXT_PUBLIC_PREVIEW} onPick={pick} onCenter={setCenter} onView={w.seeView} country={w.country} covered={covered} panel={panel} />
           {view === "map" && !pointing && (
-            <div role="group" aria-label="Kind of place" className="absolute inset-x-0 top-0 z-[1000] flex gap-1.5 overflow-x-auto p-2.5 [scrollbar-width:none]">
-              <Chip onMap on={!needs.kinds?.length} label="All" onClick={() => w.setNeeds((o) => ({ ...o, kinds: [] }))} />
-              {KINDS.map(({ kind, label }) => { const on = !!needs.kinds?.includes(kind); return <Chip key={kind} onMap on={on} icon={kind} label={label} onClick={() => w.setNeeds((o) => ({ ...o, kinds: on ? o.kinds.filter((k) => k !== kind) : [...(o.kinds ?? []), kind] }))} />; })}
+            <div ref={top} className={`${sheet === 1 ? "hidden md:block" : ""} absolute inset-x-0 top-0 z-[1000]`}>
+              <TopBar w={w} count={filters} open={() => setSheet(1)} go={go} />
+              <div role="group" aria-label="Kind of place" className="flex gap-1.5 overflow-x-auto p-2.5 [scrollbar-width:none]">
+                <Chip onMap on={!needs.kinds?.length} label="All" onClick={() => w.setNeeds((o) => ({ ...o, kinds: [] }))} />
+                {KINDS.map(({ kind, label }) => { const on = !!needs.kinds?.includes(kind); return <Chip key={kind} onMap on={on} icon={kind} label={label} onClick={() => w.setNeeds((o) => ({ ...o, kinds: on ? o.kinds.filter((k) => k !== kind) : [...(o.kinds ?? []), kind] }))} />; })}
+              </div>
             </div>
           )}
           {pointing && (
@@ -172,14 +198,27 @@ export function Weezy() {
               <button type="button" className="btn border-[1.5px] border-ink bg-paper" onClick={() => setPointing(false)}>Cancel</button>
             </div>
           )}
-          {!pointing && !nav.walk && (
-            <button type="button" aria-label="Go to my location" onClick={w.locate} className={`absolute bottom-9 right-3 z-[1000] grid h-12 w-12 place-items-center rounded-full border border-line bg-paper md:bottom-6 ${spot.live ? "text-[#2f6fde]" : "text-red"}`}><Icon name="locate" bold /></button>
-          )}
-          {w.broken && <div role="alert" className="absolute inset-x-4 top-4 z-[1000] rounded-xl bg-paper p-4"><p>This part of the map did not load. Check your internet.</p><button type="button" className="btn mt-2 w-full bg-salmon text-onsalmon" onClick={() => { if (w.index) void ensure([spot]); else w.load(); }}>Try again</button></div>}
+          {!pointing && !nav.walk && wide && <Locate live={spot.live} onClick={w.locate} className="absolute bottom-6 right-3 z-[1000]" />}
+          {w.broken && <div role="alert" className="absolute inset-x-4 top-32 z-[1001] rounded-xl bg-paper p-4 md:top-20"><p>This part of the map did not load. Check your internet.</p><button type="button" className="btn mt-2 w-full bg-salmon text-onsalmon" onClick={() => { if (w.index) void ensure([spot]); else w.load(); }}>Try again</button></div>}
         </div>
 
-        <main ref={panel} className={`relative z-10 min-h-0 flex-1 overflow-y-auto bg-paper md:order-1 md:mt-0 md:rounded-none ${page || view === "needs" || view === "saved" ? "pt-[env(safe-area-inset-top)]" : "-mt-4 rounded-t-2xl border-t border-line md:border-t-0"} ${page ? "" : "md:w-[380px] md:flex-none md:border-r md:border-line"}`}>
-          {missing ? <div className="flex flex-col gap-4 p-5 md:p-7"><h1 className="h-title">This restroom is not on the list</h1><p>It may have been removed.</p><a href="#map" className="btn-main">Open the map</a></div>
+        <main ref={panel} className={`absolute z-10 flex flex-col ${floating ? "" : "bg-paper"} ${size} md:pointer-events-auto md:static md:order-1 md:flex md:h-auto md:max-h-none md:rounded-none md:border-t-0 md:bg-paper ${page ? "md:w-full" : "md:w-[380px] md:flex-none md:border-r md:border-line"}`}>
+          {!wide && floating && (
+            <div className="flex flex-col gap-2 pb-2">
+              <Locate live={spot.live} onClick={w.locate} className="pointer-events-auto mb-4 mr-3 self-end" />
+              <Peek w={w} hold={hold} list={listed} within={found.within.length} picked={picked} setPicked={setPicked} open={() => setSheet(1)} go={go} walkTo={walkTo} />
+            </div>
+          )}
+          {!wide && !floating && !plain && !walking && (
+            <button type="button" aria-label={sheet === 1 ? "Show the map" : "Show more"} className="grid h-7 w-full shrink-0 touch-none place-items-center"
+              onPointerDown={(e) => { drag.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }}
+              onPointerUp={(e) => { const by = drag.current === null ? 0 : drag.current - e.clientY; drag.current = null; if (Math.abs(by) > 24) { slide(by > 0 ? 1 : -1); e.currentTarget.dataset.moved = "1"; } }}
+              onClick={(e) => { if (e.currentTarget.dataset.moved) { delete e.currentTarget.dataset.moved; return; } slide(sheet === 1 ? -1 : 1); }}>
+              <span className="h-1.5 w-11 rounded-full bg-field" />
+            </button>
+          )}
+          <div ref={scroller} className={`${!wide && floating ? "hidden" : ""} min-h-0 flex-1 overflow-y-auto ${plain ? "pt-[env(safe-area-inset-top)]" : ""} ${walking ? "overflow-hidden rounded-t-3xl md:rounded-none" : ""}`}>
+            {missing ? <div className="flex flex-col gap-4 p-5 md:p-7"><h1 className="h-title">This restroom is not on the list</h1><p>It may have been removed.</p><a href="#map" className="btn-main">Open the map</a></div>
             : view === "ask" ? <Ask w={w} talk={talk} setTalk={setTalk} go={go} walkTo={walkTo} openTrip={openTrip} />
             : view === "trip" ? <Trip w={w} from={start} to={tripTo} setFrom={setTripFrom} setTo={setTripTo} swap={() => { if (tripTo) { setTripFrom(tripTo); setTripTo({ name: start.name, lat: start.lat, lon: start.lon }); } }} plan={plan} go={go} />
             : view === "saved" ? <Saved w={w} go={go} openTrip={openTrip} />
@@ -190,12 +229,13 @@ export function Weezy() {
             : view === "place" && cr ? <Place key={cr.id} w={w} cr={cr} back={back} walkTo={walkTo} />
             : view === "walk" && cr ? <WalkTo w={w} nav={nav} cr={cr} route={walkRoute} list={walkSteps} fromName={walkFrom ? talk.place?.name ?? "there" : spot.name} back={back} begin={(mode) => nav.start(cr, walkStart, mode)} check={() => go(`place-${cr.id}`)} />
             : page ? <div className="mx-auto max-w-2xl p-5 md:py-10"><a href="#options" className="mb-5 grid h-11 w-11 place-items-center rounded-full bg-pale" aria-label="Back to settings"><Icon name="back" size={20} bold /></a>{view === "privacy" ? <Privacy /> : view === "help" ? <Help /> : <About count={w.all.length - w.mine.length} updated={w.index?.updated ?? ""} />}</div>
-            : <Find w={w} hold={hold} setHold={(n) => { setHold(n); setPicked(null); }} found={found} picked={picked} setPicked={setPicked} go={go} walkTo={walkTo} onMap={() => { setCenter(null); setPointing(true); }} />}
+            : <Find w={w} hold={hold} setHold={(n) => { setHold(n); setPicked(null); }} found={found} picked={picked} setPicked={setPicked} go={go} walkTo={walkTo} onMap={() => { setCenter(null); setPointing(true); setSheet(0); }} />}
+          </div>
         </main>
       </div>
 
       {!walking && (
-        <nav aria-label="Main" className="grid shrink-0 grid-cols-5 border-t border-line bg-paper px-1 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5 md:hidden">
+        <nav aria-label="Main" className={`grid shrink-0 grid-cols-5 bg-paper px-1 pt-1.5 md:hidden ${floating ? "mx-2.5 mb-[max(10px,env(safe-area-inset-bottom))] rounded-2xl border border-line pb-1.5 relative z-20" : "border-t border-line pb-[max(6px,env(safe-area-inset-bottom))]"}`}>
           {TABS.map((t) => <a key={t.to} href={`#${t.to}`} aria-current={t.to === tab ? "page" : undefined} className={`flex min-h-[50px] flex-col items-center justify-center gap-0.5 text-[13px] ${t.to === tab ? "font-bold text-red" : "font-medium"}`}><Icon name={t.icon} bold={t.to === tab} />{t.label}</a>)}
         </nav>
       )}

@@ -1,7 +1,7 @@
 "use client";
 
 import L from "leaflet";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Bounds } from "@/lib/areas";
 import type { LatLon, Restroom } from "@/lib/types";
 import { CanvasLayer } from "./canvas-layer";
@@ -33,19 +33,37 @@ export interface MapView {
   /** Shows a pin in the middle, and reports the middle when the map stops */
   picking: boolean;
 }
-interface Props { view: MapView; world: World | null; country: Country; dark: boolean; online: boolean; onPick: (id: string) => void; onCenter: (p: LatLon) => void; /** The part of the map that is on screen, once it is close enough for streets */ onView: (b: Bounds) => void }
+interface Props { view: MapView; world: World | null; country: Country; /** Pixels of the map that lie under other things */ covered: () => { top: number; bottom: number }; /** Whatever covers the bottom of the map on a phone */ panel: RefObject<HTMLElement>; dark: boolean; online: boolean; onPick: (id: string) => void; onCenter: (p: LatLon) => void; /** The part of the map that is on screen, once it is close enough for streets */ onView: (b: Bounds) => void }
 
 const at = (p: LatLon): [number, number] => [p.lat, p.lon];
 
-export default function StreetMap({ view, world, country, dark, online, onPick, onCenter, onView }: Props) {
+type Under = { top: number; bottom: number };
+/** The middle of the part of the map that can be seen */
+const middle = (m: L.Map, u: Under) => { const s = m.getSize(); return L.point(s.x / 2, (s.y + u.top - u.bottom) / 2); };
+function centre(m: L.Map, p: LatLon, zoom: number, u: Under, animate: boolean) {
+  const off = m.getSize().divideBy(2).subtract(middle(m, u));
+  m.setView(m.unproject(m.project(at(p), zoom).add(off), zoom), zoom, animate ? { animate: true, duration: 0.4 } : { animate: false });
+}
+
+export default function StreetMap({ view, world, country, dark, online, onPick, onCenter, onView, covered, panel }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const streets = useRef<CanvasLayer | null>(null);
   const pins = useRef<CanvasLayer | null>(null);
   const drawn = useRef<Drawn[]>([]);
   const aim = useRef<(() => void) | null>(null);
-  const act = useRef({ onPick, onCenter, onView, picking: view.picking });
-  act.current = { onPick, onCenter, onView, picking: view.picking };
+  const act = useRef({ onPick, onCenter, onView, covered, picking: view.picking });
+  act.current = { onPick, onCenter, onView, covered, picking: view.picking };
+  const [under, setUnder] = useState({ top: 0, bottom: 0 });
+  // Follows the size of the sheet, for the middle pin and the credit line
+  useEffect(() => {
+    const el = panel.current;
+    if (!el || !box.current) return;
+    const watch = new ResizeObserver(() => { const next = act.current.covered(); setUnder((o) => (o.top === next.top && o.bottom === next.bottom ? o : next)); });
+    watch.observe(el);
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [panel, view.picking]);
 
   useEffect(() => {
     const el = box.current!;
@@ -63,7 +81,7 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
       const hit = drawn.current.map((d) => ({ d, far: Math.hypot(d.x - p.x, d.y - p.y) })).sort((a, b) => a.far - b.far)[0];
       if (hit && hit.far < 24) act.current.onPick(hit.d.id);
     });
-    m.on("moveend", () => { const c = m.getCenter(); if (act.current.picking) act.current.onCenter({ lat: c.lat, lon: c.lng });
+    m.on("moveend", () => { if (act.current.picking) { const c = m.containerPointToLatLng(middle(m, act.current.covered())); act.current.onCenter({ lat: c.lat, lon: c.lng }); }
       if (m.getZoom() >= 13) { const b = m.getBounds(); act.current.onView({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }); }
     });
     map.current = m;
@@ -142,8 +160,9 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
     const { fit } = view;
     const go = () => {
       m.invalidateSize({ pan: false });
-      if (fit.length === 1) m.setView(at(fit[0]), Math.max(m.getZoom(), 16), { animate: false });
-      else m.fitBounds(L.latLngBounds(fit.map(at)), { paddingTopLeft: [40, 104], paddingBottomRight: [48, 40], maxZoom: 17, animate: false });
+      const gone = act.current.covered();
+      if (fit.length === 1) centre(m, fit[0], Math.max(m.getZoom(), 16), gone, false);
+      else m.fitBounds(L.latLngBounds(fit.map(at)), { paddingTopLeft: [40, gone.top + 52], paddingBottomRight: [48, gone.bottom + 34], maxZoom: 17, animate: false });
     };
     if (m.getContainer().clientWidth && m.getContainer().clientHeight) { aim.current = null; go(); } else aim.current = go;
     // Only when the camera key changes, so the person can look around freely
@@ -151,14 +170,14 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
   }, [view.camera]);
 
   useEffect(() => {
-    if (view.follow && start) map.current?.setView(at(start), Math.max(map.current.getZoom(), 17), { animate: true, duration: 0.4 });
+    if (view.follow && start) { if (map.current) centre(map.current, start, Math.max(map.current.getZoom(), 17), act.current.covered(), true); }
   }, [view.follow, start]);
 
   return (
-    <div className="relative isolate h-full w-full">
+    <div className="relative isolate h-full w-full" style={{ "--under": `${under.bottom}px` } as React.CSSProperties}>
       <div ref={box} role="application" aria-label="Map of restrooms" className="h-full w-full" />
       {view.picking && (
-        <svg role="img" aria-label="Middle of the map" width="46" height="58" viewBox="0 0 46 58" className="pointer-events-none absolute left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-full">
+        <svg role="img" aria-label="Middle of the map" width="46" height="58" viewBox="0 0 46 58" style={{ top: `calc(50% + ${(under.top - under.bottom) / 2}px)` }} className="pointer-events-none absolute left-1/2 z-[1000] -translate-x-1/2 -translate-y-full">
           <path d="M23 56S3 37 3 22a20 20 0 0 1 40 0c0 15-20 34-20 34z" fill="#3B1019" stroke="#fff" strokeWidth="3" />
           <circle cx="23" cy="22" r="7" fill="#fff" />
         </svg>
