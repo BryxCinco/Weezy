@@ -1,0 +1,393 @@
+[
+ {
+  "id": "seed-01",
+  "name": "Blumentritt Market CR",
+  "area": "Santa Cruz, Manila",
+  "lat": 14.6224,
+  "lon": 120.9842,
+  "fee": "paid",
+  "amenities": [
+   "tissue"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-02",
+  "name": "Blumentritt LRT Station CR",
+  "area": "Santa Cruz, Manila",
+  "lat": 14.6227,
+  "lon": 120.9829,
+  "fee": "free",
+  "amenities": [
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-03",
+  "name": "University of Santo Tomas CR",
+  "area": "Sampaloc, Manila",
+  "lat": 14.6096,
+  "lon": 120.9893,
+  "fee": "free",
+  "amenities": [
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-04",
+  "name": "España Boulevard Public CR",
+  "area": "Sampaloc, Manila",
+  "lat": 14.6107,
+  "lon": 120.9912,
+  "fee": "free",
+  "amenities": [],
+  "source": "seed"
+ },
+ {
+  "id": "seed-05",
+  "name": "SM San Lazaro CR, 2nd Floor",
+  "area": "Santa Cruz, Manila",
+  "lat": 14.6175,
+  "lon": 120.9845,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-06",
+  "name": "SM San Lazaro CR, 3rd Floor",
+  "area": "Santa Cruz, Manila",
+  "lat": 14.6177,
+  "lon": 120.9847,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-07",
+  "name": "SM City Manila CR, Ground Floor",
+  "area": "Ermita, Manila",
+  "lat": 14.5898,
+  "lon": 120.9832,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-08",
+  "name": "SM City Manila CR, 2nd Floor",
+  "area": "Ermita, Manila",
+  "lat": 14.59,
+  "lon": 120.9834,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-09",
+  "name": "SM City Manila CR, 3rd Floor",
+  "area": "Ermita, Manila",
+  "lat": 14.5896,
+  "lon": 120.983,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-10",
+  "name": "Rizal Park Main CR",
+  "area": "Ermita, Manila",
+  "lat": 14.5826,
+  "lon": 120.9787,
+  "fee": "paid",
+  "amenities": [
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-11",
+  "name": "Rizal Park Garden CR",
+  "area": "Ermita, Manila",
+  "lat": 14.5834,
+  "lon": 120.9803,
+  "fee": "paid",
+  "amenities": [
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-12",
+  "name": "Rizal Park Fountain CR",
+  "area": "Ermita, Manila",
+  "lat": 14.5818,
+  "lon": 120.9811,
+  "fee": "paid",
+  "amenities": [
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-13",
+  "name": "Manila City Hall CR",
+  "area": "Ermita, Manila",
+  "lat": 14.5896,
+  "lon": 120.9817,
+  "fee": "free",
+  "amenities": [
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-14",
+  "name": "Quiapo Church CR",
+  "area": "Quiapo, Manila",
+  "lat": 14.5986,
+  "lon": 120.9838,
+  "fee": "free",
+  "amenities": [],
+  "source": "seed"
+ },
+ {
+  "id": "seed-15",
+  "name": "Binondo Church CR",
+  "area": "Binondo, Manila",
+  "lat": 14.6,
+  "lon": 120.9746,
+  "fee": "free",
+  "amenities": [
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-16",
+  "name": "Divisoria Mall CR",
+  "area": "Binondo, Manila",
+  "lat": 14.604,
+  "lon": 120.973,
+  "fee": "paid",
+  "amenities": [
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-17",
+  "name": "Lucky Chinatown Mall CR",
+  "area": "Binondo, Manila",
+  "lat": 14.6032,
+  "lon": 120.9739,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-18",
+  "name": "168 Shopping Mall CR",
+  "area": "Binondo, Manila",
+  "lat": 14.604,
+  "lon": 120.9767,
+  "fee": "paid",
+  "amenities": [
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-19",
+  "name": "Tutuban Center CR",
+  "area": "Tondo, Manila",
+  "lat": 14.6081,
+  "lon": 120.9725,
+  "fee": "paid",
+  "amenities": [
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-21",
+  "name": "Greenbelt 5 CR",
+  "area": "Ayala Center, Makati",
+  "lat": 14.5528,
+  "lon": 121.0204,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-22",
+  "name": "Ayala Triangle Gardens CR",
+  "area": "Paseo de Roxas cor. Makati Ave, Makati",
+  "lat": 14.5567,
+  "lon": 121.0237,
+  "fee": "free",
+  "amenities": [
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-23",
+  "name": "Glorietta 4 CR",
+  "area": "Palm Drive, Makati",
+  "lat": 14.5509,
+  "lon": 121.0257,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-24",
+  "name": "Bonifacio High Street CR",
+  "area": "BGC, Taguig",
+  "lat": 14.5506,
+  "lon": 121.0517,
+  "fee": "free",
+  "amenities": [
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-25",
+  "name": "SM Aura Premier CR",
+  "area": "BGC, Taguig",
+  "lat": 14.5465,
+  "lon": 121.0547,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-26",
+  "name": "Bonifacio Stopover CR",
+  "area": "BGC, Taguig",
+  "lat": 14.5537,
+  "lon": 121.0447,
+  "fee": "paid",
+  "amenities": [
+   "tissue"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-27",
+  "name": "SM Megamall CR",
+  "area": "Ortigas Center, Mandaluyong",
+  "lat": 14.585,
+  "lon": 121.0569,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-28",
+  "name": "Robinsons Galleria CR",
+  "area": "Ortigas Center, Quezon City",
+  "lat": 14.5907,
+  "lon": 121.0597,
+  "fee": "free",
+  "amenities": [
+   "tissue",
+   "soap",
+   "wheelchair"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-29",
+  "name": "TriNoma CR",
+  "area": "Bagong Pag-asa, Quezon City",
+  "lat": 14.6531,
+  "lon": 121.0331,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "tissue",
+   "soap"
+  ],
+  "source": "seed"
+ },
+ {
+  "id": "seed-30",
+  "name": "SM North EDSA CR",
+  "area": "Bagong Pag-asa, Quezon City",
+  "lat": 14.6566,
+  "lon": 121.0287,
+  "fee": "free",
+  "amenities": [
+   "bidet",
+   "soap"
+  ],
+  "source": "seed"
+ }
+]
