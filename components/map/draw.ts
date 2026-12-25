@@ -51,7 +51,7 @@ interface Box { x: number; y: number; w: number; h: number }
 const hits = (a: Box, list: Box[]) => list.some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
 
 /** Cities show from far away, towns and districts when closer. */
-function drawPlaces(f: Frame, places: Place[], taken: Box[], c: Palette) {
+export function drawPlaces(f: Frame, places: Place[], taken: Box[], c: Palette) {
   const { ctx, width, height, zoom, origin } = f;
   const size = 256 * 2 ** zoom;
   const deepest = zoom >= 13.5 ? 3 : zoom >= 11.5 ? 2 : zoom >= 9 ? 1 : 0;

@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import type { Bounds } from "@/lib/areas";
 import type { LatLon, Restroom } from "@/lib/types";
 import { CanvasLayer } from "./canvas-layer";
-import { COLORS, drawPins, drawStreets, setMapFont, worldOf, type Country, type Drawn, type World } from "./draw";
+import { COLORS, drawPins, drawPlaces, drawStreets, setMapFont, worldOf, type Country, type Drawn, type World } from "./draw";
 
 const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_API_KEY;
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>';
@@ -95,10 +95,15 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
     const m = map.current;
     if (!m) return;
     const set = new Set(strong.split(","));
-    const draw = (f: Parameters<typeof drawPins>[0]) => { drawn.current = drawPins(f, view.pins, set, dark ? COLORS.dark : COLORS.light); };
+    const colors = dark ? COLORS.dark : COLORS.light;
+    const draw = (f: Parameters<typeof drawPins>[0]) => {
+      drawn.current = drawPins(f, view.pins, set, colors);
+      // Many dots together would cover the names, so the names are written again on top
+      if (f.zoom < 12.5) drawPlaces(f, country.places, [], colors);
+    };
     if (pins.current) pins.current.setDraw(draw);
     else pins.current = new CanvasLayer(draw, "dots").addTo(m);
-  }, [view.pins, strong, dark]);
+  }, [view.pins, strong, dark, country]);
 
   useEffect(() => {
     const m = map.current;

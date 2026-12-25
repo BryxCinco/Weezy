@@ -253,8 +253,10 @@ def seas(coast, lakes, cells):
         wet = unary_union([sea, *[lakes[i].intersection(b) for i in lake_tree.query(b)]])
         if not wet.is_empty:
             water[c] = wet
-    big = [p for i in islands if i.area > 0.0002 for p in polygons(i.simplify(0.002))]
-    return water, MultiPolygon(big)
+    big = unary_union([i.simplify(0.002) for i in islands if i.area > 0.0002])
+    # Lakes of about 10 square km and up (Laguna de Bay, Taal, Lanao) are cut out of the rough outline
+    big = make_valid(big).difference(unary_union([make_valid(i.simplify(0.002)) for i in lakes if i.area > 0.0008]))
+    return water, MultiPolygon(polygons(big))
 
 
 FUEL = re.compile(r"petron|shell|caltex|sea ?oil|uni ?oil|clean ?fuel|phoenix|jetti|flying v|ptt|uno|total|metro oil", re.I)
