@@ -65,6 +65,11 @@ export function find(all: Restroom[], from: LatLon, walk: (cr: Restroom) => numb
   return { within, beyond: near.filter((r) => r.minutes > o.hold) };
 }
 
+/** The closest ones in a straight line, up to 60 km, for places where nothing is within a walk. */
+export function closest(all: Restroom[], from: LatLon, n: number): { cr: Restroom; meters: number }[] {
+  return all.filter((c) => !c.urinal).map((cr) => ({ cr, meters: meters(cr, from) })).filter((f) => f.meters < 60_000).sort((a, b) => a.meters - b.meters).slice(0, n);
+}
+
 export function feeText(cr: Restroom, check?: Check): string {
   const free = fact(cr, "free", check);
   return free === null ? "Fee unknown" : free ? "Free" : "Paid";

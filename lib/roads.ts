@@ -2,7 +2,7 @@ import type { LatLon, RoadFile } from "./types";
 import { bearing, meters, pointAt, toLatLon, toXY, type XY } from "./geo.ts";
 
 /**
- * Street network of Metro Manila and walking routes on it, fully offline.
+ * Streets and walking routes on them, fully offline.
  *
  * File format: every line is one stretch of street between two junctions,
  * stored as polyline-encoded deltas in 1e-5 degrees. The first point of a
@@ -98,7 +98,7 @@ export class LocalStreets {
     this.radius = radius;
     const c = { lon: center.lon * 1e5, lat: center.lat * 1e5 };
     const dLat = (radius / 110_640) * 1e5;
-    const dLon = dLat * 1.033;
+    const dLon = dLat / Math.cos((center.lat * Math.PI) / 180);
     const ids = new Map<number, number>();
     const node = (lon: number, lat: number): number => {
       const key = lon * 1e7 + lat;
@@ -106,7 +106,7 @@ export class LocalStreets {
       if (id === undefined) {
         id = this.xy.length;
         ids.set(key, id);
-        this.xy.push(toXY({ lon: lon / 1e5, lat: lat / 1e5 }));
+        this.xy.push(toXY({ lon: lon / 1e5, lat: lat / 1e5 }, center.lat));
         this.next.push([]);
         this.cost.push([]);
         this.road.push([]);
@@ -175,7 +175,7 @@ export class LocalStreets {
   }
 
   private snap(at: LatLon): Snap | null {
-    const q = toXY(at);
+    const q = toXY(at, this.center.lat);
     let best: Snap | null = null;
     for (const [a, b, road] of this.segments) {
       const A = this.xy[a];
@@ -240,7 +240,7 @@ export class LocalStreets {
         ids.reverse();
         const first = this.street(s.road);
         const last = this.street(g.road);
-        const path = [origin, toLatLon(s.p), ...ids.map((id) => toLatLon(this.xy[id])), toLatLon(g.p), goal];
+        const path = [origin, toLatLon(s.p, this.center.lat), ...ids.map((id) => toLatLon(this.xy[id], this.center.lat)), toLatLon(g.p, this.center.lat), goal];
         return {
           meters: total,
           length: lengthOf(path),
@@ -297,14 +297,15 @@ class Heap {
 export function streetAt(roads: Roads, p: LatLon, within = 60): string | null {
   const lon = p.lon * 1e5;
   const lat = p.lat * 1e5;
+  const perLon = 1.1132 * Math.cos((p.lat * Math.PI) / 180);
   let best = within;
   let found: string | null = null;
   for (let i = 0; i < roads.count; i++) {
     const s = roads.start[i];
     if (roads.names[roads.name[i]].length < 2 || Math.abs(roads.lon[s] - lon) > 1000 || Math.abs(roads.lat[s] - lat) > 1000) continue;
     for (let k = s; k < roads.start[i + 1] - 1; k++) {
-      const [ax, ay] = [(roads.lon[k] - lon) * 1.0774, (roads.lat[k] - lat) * 1.1064];
-      const [dx, dy] = [(roads.lon[k + 1] - roads.lon[k]) * 1.0774, (roads.lat[k + 1] - roads.lat[k]) * 1.1064];
+      const [ax, ay] = [(roads.lon[k] - lon) * perLon, (roads.lat[k] - lat) * 1.1064];
+      const [dx, dy] = [(roads.lon[k + 1] - roads.lon[k]) * perLon, (roads.lat[k + 1] - roads.lat[k]) * 1.1064];
       const f = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
       const d = Math.hypot(ax + f * dx, ay + f * dy);
       if (d < best) { best = d; found = roads.names[roads.name[i]]; }

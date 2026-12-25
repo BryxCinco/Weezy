@@ -1,6 +1,6 @@
 # Weezy
 
-Find a restroom you can reach in time. A website for Metro Manila with no backend, no account and no AI service.
+Find a restroom you can reach in time. A website for the Philippines with no backend, no account and no AI service.
 
 Next.js 14 (App Router), TypeScript strict, Tailwind CSS and Leaflet, the same base as Poopipoo.
 
@@ -21,12 +21,24 @@ npm run build      # plain files in /out
 
 Location and offline use need https, which Vercel gives you.
 
+## Map of the whole country
+
+The country is stored in squares of about 22 km, and the app only loads the ones around you.
+This folder starts with Metro Manila. To get all of the Philippines:
+
+1. On GitHub open **Actions**, **Build the map of the Philippines**, **Run workflow**.
+2. It downloads the free OpenStreetMap file of the country, builds the squares, tests them and saves them here.
+3. Vercel publishes the new map by itself.
+
+Run it again whenever you want newer data. To do it on your own computer, see the top of `scripts/build_map.py`.
+
 ## How it works
 
 | Part | File |
 |---|---|
 | Ask Weezy: reads English, Tagalog and Taglish questions | `lib/ask.ts` |
-| Walking routes and turns on 82,000 stored street pieces | `lib/roads.ts` |
+| Walking routes and turns on stored streets | `lib/roads.ts` |
+| Which squares of the map to load | `lib/areas.ts` |
 | Which restroom comes first | `lib/restrooms.ts` |
 | Trip: the longest part of a walk without a restroom | `lib/trip.ts` |
 | Links that carry a list inside them | `lib/share.ts` |
@@ -36,10 +48,9 @@ Location and offline use need https, which Vercel gives you.
 
 What people save stays in `localStorage`, under keys that start with `weezy.`.
 
-## Update the restrooms
+## Restrooms picked by hand
 
-Edit `data/osm-toilets.txt` or `data/seeds.json`, then run `npm run data`.
-After changing files in `public/data`, raise the number in `CACHE` in `public/sw.js`.
+They are in `data/seeds.json` and are added the next time the map is built.
 
 ## Credits
 

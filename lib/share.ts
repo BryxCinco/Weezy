@@ -1,4 +1,4 @@
-import { inCity } from "./geo.ts";
+import { inPhilippines } from "./geo.ts";
 import type { Amenity, Check, Restroom } from "./types";
 
 /** A list that travels inside the link itself. Nothing is stored on a server. */
@@ -21,7 +21,7 @@ export function unpack(code: string): Shared | null {
     for (const row of rows as unknown[]) {
       if (!Array.isArray(row)) return null;
       const [id, name, lat, lon, fee, has, note] = row as unknown[];
-      if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || typeof name !== "string" || !name.trim() || typeof lat !== "number" || typeof lon !== "number" || !inCity({ lat, lon })) return null;
+      if (typeof id !== "string" || !/^[\w-]{1,40}$/.test(id) || typeof name !== "string" || !name.trim() || typeof lat !== "number" || typeof lon !== "number" || !inPhilippines({ lat, lon })) return null;
       out.restrooms.push({
         id, name: name.slice(0, 80), area: "", lat, lon, fee: fee === "f" ? "free" : fee === "p" ? "paid" : "unknown",
         amenities: AMENITIES.filter((_, i) => typeof has === "string" && has[i] === "1"), source: "me",

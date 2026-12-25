@@ -1,6 +1,6 @@
+import type { Bounds, Ring } from "@/lib/areas";
 import type { Roads } from "@/lib/roads";
-import { PLACES } from "@/lib/places";
-import type { LatLon, Restroom, Rings, WaterFile } from "@/lib/types";
+import type { LatLon, Place, Restroom } from "@/lib/types";
 import type { Frame } from "./canvas-layer";
 
 export const COLORS = {
@@ -15,9 +15,18 @@ const wy = (lat: number) => {
   const s = Math.sin((lat * Math.PI) / 180);
   return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
 };
-export interface World { roads: Roads; x: Float64Array; y: Float64Array; water: Float64Array[][]; box: Float64Array }
+type Shape = Float64Array[];
+export interface World {
+  roads: Roads; x: Float64Array; y: Float64Array; box: Float64Array;
+  /** Squares with full detail: their edges and their water */
+  squares: { edge: [number, number, number, number]; water: Shape[] }[];
+}
+/** What is known everywhere: the islands and the names of places */
+export interface Country { land: Shape[]; places: Place[] }
+const shapes = (list: Ring[][]): Shape[] => list.map((poly) => poly.map((ring) => Float64Array.from(ring.flatMap(([lon, lat]) => [wx(lon), wy(lat)]))));
+export const prepareCountry = (land: Ring[][], places: Place[]): Country => ({ land: shapes(land), places });
 
-export function prepare(roads: Roads, water: WaterFile): World {
+export function prepare(roads: Roads, squares: { bounds: Bounds; water: Ring[][] }[]): World {
   const n = roads.lon.length;
   const x = new Float64Array(n), y = new Float64Array(n);
   for (let i = 0; i < n; i++) { x[i] = wx(roads.lon[i] / 1e5); y[i] = wy(roads.lat[i] / 1e5); }
@@ -27,13 +36,12 @@ export function prepare(roads: Roads, water: WaterFile): World {
     for (let k = roads.start[r]; k < roads.start[r + 1]; k++) { a = Math.min(a, x[k]); b = Math.min(b, y[k]); c = Math.max(c, x[k]); d = Math.max(d, y[k]); }
     box.set([a, b, c, d], r * 4);
   }
-  const shapes = (rings: Rings) => rings.map((poly) => poly.map((ring) => Float64Array.from(ring.flatMap(([lon, lat]) => [wx(lon), wy(lat)]))));
-  return { roads, x, y, box, water: [...shapes(water.water), ...shapes(water.river)] };
+  return { roads, x, y, box, squares: squares.map(({ bounds: b, water }) => ({ edge: [wx(b.west), wy(b.north), wx(b.east), wy(b.south)], water: shapes(water) })) };
 }
 
 const grow = (zoom: number, at12: number, at16: number, at18: number) => (zoom <= 16 ? at12 * Math.pow(at16 / at12, Math.max(0, zoom - 11) / 5) : at16 * Math.pow(at18 / at16, (zoom - 16) / 2));
 /** Width of a street in pixels: expressway, main road, avenue, street, small street. */
-const widthOf = (cls: number, zoom: number) => [grow(zoom, 2, 13, 26), grow(zoom, 2, 12, 26), grow(zoom, 1.4, 10, 23), grow(zoom, 0.9, 8, 20), grow(zoom, 0.5, 5.5, 15)][cls];
+const widthOf = (cls: number, zoom: number) => [grow(zoom, 2, 13, 26), grow(zoom, 2, 12, 26), grow(zoom, 1.4, 10, 23), grow(zoom, 0.9, 8, 20), grow(zoom, 0.5, 5.5, 15), grow(zoom, 0.4, 2, 5)][cls];
 
 let FONT = "system-ui, sans-serif";
 /** The page font has a generated name, so it is read from the page itself. */
@@ -42,25 +50,63 @@ export const setMapFont = (family: string) => { FONT = family; };
 interface Box { x: number; y: number; w: number; h: number }
 const hits = (a: Box, list: Box[]) => list.some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
 
-export function drawStreets(f: Frame, world: World, c: Palette) {
+/** Cities show from far away, towns and districts when closer. */
+function drawPlaces(f: Frame, places: Place[], taken: Box[], c: Palette) {
   const { ctx, width, height, zoom, origin } = f;
-  const { roads, x, y, box } = world;
+  const size = 256 * 2 ** zoom;
+  const deepest = zoom >= 13.5 ? 3 : zoom >= 11.5 ? 2 : zoom >= 9 ? 1 : 0;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = c.halo;
+  ctx.fillStyle = c.big;
+  for (const p of places) {
+    const order = p.o ?? 2;
+    if (order > deepest) continue;
+    const cx = wx(p.lon) * size - origin.x, cy = wy(p.lat) * size - origin.y;
+    if (cx < 0 || cy < 0 || cx > width || cy > height) continue;
+    const font = order === 0 ? 14 : zoom < 13 ? 12 : 13.5;
+    ctx.font = `700 ${font}px ${FONT}`;
+    const w = ctx.measureText(p.name).width + 12;
+    const b = { x: cx - w / 2, y: cy - 30, w, h: 20 };
+    if (hits(b, taken)) continue;
+    taken.push(b);
+    ctx.strokeText(p.name, cx, cy - 20);
+    ctx.fillText(p.name, cx, cy - 20);
+  }
+}
+
+export function drawStreets(f: Frame, world: World | null, country: Country, c: Palette) {
+  const { ctx, width, height, zoom, origin } = f;
   const size = 256 * 2 ** zoom;
   const px = (v: number) => v * size - origin.x, py = (v: number) => v * size - origin.y;
-  ctx.fillStyle = c.land;
-  ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = c.water;
-  for (const poly of world.water) {
+  const paint = (poly: Shape) => {
     ctx.beginPath();
     for (const ring of poly) {
       for (let i = 0; i < ring.length; i += 2) (i ? ctx.lineTo : ctx.moveTo).call(ctx, px(ring[i]), py(ring[i + 1]));
       ctx.closePath();
     }
     ctx.fill("evenodd");
+  };
+  ctx.fillStyle = country.land.length ? c.water : c.land;
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = c.land;
+  country.land.forEach(paint);
+  for (const s of world?.squares ?? []) {
+    const [a, b, d, e] = [px(s.edge[0]), py(s.edge[1]), px(s.edge[2]), py(s.edge[3])];
+    if (a > width || d < 0 || b > height || e < 0) continue;
+    ctx.fillStyle = c.land;
+    ctx.fillRect(a - 0.5, b - 0.5, d - a + 1, e - b + 1);
+    ctx.fillStyle = c.water;
+    s.water.forEach(paint);
   }
+  const taken: Box[] = [];
+  const names = () => drawPlaces(f, country.places, taken, c);
+  if (!world || zoom < 9) { names(); return; }
+  const { roads, x, y, box } = world;
   const [x0, y0, x1, y1] = [origin.x / size, origin.y / size, (origin.x + width) / size, (origin.y + height) / size];
-  const deepest = zoom >= 14 ? 4 : zoom >= 12.5 ? 3 : 2;
-  const seen: number[][] = [[], [], [], [], []];
+  const deepest = zoom >= 15.5 ? 5 : zoom >= 14 ? 4 : zoom >= 12.5 ? 3 : zoom >= 11 ? 2 : 1;
+  const seen: number[][] = [[], [], [], [], [], []];
   for (let r = 0; r < roads.count; r++) {
     const b = r * 4;
     if (roads.cls[r] <= deepest && box[b] < x1 && box[b + 2] > x0 && box[b + 1] < y1 && box[b + 3] > y0) seen[roads.cls[r]].push(r);
@@ -72,29 +118,23 @@ export function drawStreets(f: Frame, world: World, c: Palette) {
     for (const r of list) for (let k = roads.start[r]; k < roads.start[r + 1]; k++) (k === roads.start[r] ? ctx.moveTo : ctx.lineTo).call(ctx, px(x[k]), py(y[k]));
     ctx.stroke();
   };
-  const fill = [c.highway, c.major, c.mid, c.minor, c.minor];
+  const fill = [c.highway, c.major, c.mid, c.minor, c.minor, c.casing];
+  ctx.strokeStyle = c.casing;
+  ctx.lineWidth = widthOf(5, zoom);
+  ctx.setLineDash([2, 5]);
+  trace(seen[5]);
+  ctx.setLineDash([]);
   if (zoom >= 14) for (let k = 4; k >= 0; k--) { ctx.strokeStyle = c.casing; ctx.lineWidth = widthOf(k, zoom) + 1.6; trace(seen[k]); }
   for (let k = 4; k >= 0; k--) { ctx.strokeStyle = zoom < 14 && k > 1 ? c.casing : fill[k]; ctx.lineWidth = widthOf(k, zoom); trace(seen[k]); }
 
   // Names: big streets first, never on top of each other, repeated only far apart
-  const taken: Box[] = [];
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = 3.5;
   ctx.strokeStyle = c.halo;
-  if (zoom < 16) {
-    ctx.font = `700 ${zoom < 13 ? 12 : 14}px ${FONT}`;
-    ctx.fillStyle = c.big;
-    for (const p of PLACES) {
-      const [cx, cy] = [px(wx(p.lon)), py(wy(p.lat))];
-      const w = ctx.measureText(p.name).width + 12;
-      const b = { x: cx - w / 2, y: cy - 30, w, h: 20 };
-      if (cx < 0 || cy < 0 || cx > width || cy > height || hits(b, taken)) continue;
-      taken.push(b);
-      ctx.strokeText(p.name, cx, cy - 20);
-      ctx.fillText(p.name, cx, cy - 20);
-    }
-  }
+  if (zoom < 16) names();
+  ctx.strokeStyle = c.halo;
+  ctx.lineWidth = 3.5;
   const last = new Map<number, [number, number][]>();
   ctx.fillStyle = c.text;
   for (let k = 0; k <= 4; k++) {
@@ -145,13 +185,15 @@ export function drawPins(f: Frame, pins: Restroom[], strong: Set<string>, c: Pal
   const size = 256 * 2 ** zoom;
   const glyph = new Path2D(GLYPH);
   const full = zoom >= 13.5 ? 13 : 0;
+  // Far away only a few dots per area, or the map would be all red
+  const apart = zoom < 9 ? 6 : 0;
   const placed: Drawn[] = [], dots: Drawn[] = [];
   const order = [...pins].sort((a, b) => Number(strong.has(b.id)) - Number(strong.has(a.id)));
   for (const p of order) {
     const x = wx(p.lon) * size - origin.x, y = wy(p.lat) * size - origin.y;
     if (x < -20 || y < -20 || x > width + 20 || y > height + 20) continue;
     if (full && !placed.some((q) => Math.hypot(q.x - x, q.y - y) < 23)) placed.push({ id: p.id, x, y, r: full });
-    else dots.push({ id: p.id, x, y, r: zoom < 12 ? 3 : 4.5 });
+    else if (!apart || !dots.some((q) => Math.abs(q.x - x) + Math.abs(q.y - y) < apart)) dots.push({ id: p.id, x, y, r: zoom < 12 ? 3 : 4.5 });
   }
   for (const d of [...dots, ...placed.reverse()]) {
     ctx.beginPath();

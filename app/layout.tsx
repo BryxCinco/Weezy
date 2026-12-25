@@ -7,7 +7,7 @@ const sans = localFont({ src: "./albert-sans.woff2", variable: "--font-sans", we
 const brand = localFont({ src: "./bagel-fat-one.woff2", variable: "--font-brand", weight: "400" });
 
 export const metadata: Metadata = {
-  title: "Weezy, find a restroom in Metro Manila",
+  title: "Weezy, find a restroom in the Philippines",
   description: "Find a restroom you can reach in time. Works offline, with no account.",
   manifest: "./manifest.webmanifest",
   appleWebApp: { capable: true, title: "Weezy", statusBarStyle: "default" },

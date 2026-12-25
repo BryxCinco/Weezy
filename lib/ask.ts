@@ -1,5 +1,5 @@
 import { fact, NEED_KEYS, NEED_LABEL, NO_NEEDS, type Result } from "./restrooms.ts";
-import { PLACES } from "./places.ts";
+import { showMeters } from "./geo.ts";
 import type { Check, NeedKey, Needs, Place, Restroom } from "./types";
 
 /**
@@ -89,13 +89,17 @@ export function read(text: string): Question {
 }
 
 /** Finds the place a person named: areas first, then restrooms, then streets. */
-export function locate(name: string, crs: Restroom[], streets: (q: string) => Place[]): Place | null {
+export function locate(name: string, places: Place[], crs: Restroom[], streets: (q: string) => Place[]): Place | null {
   const q = plain(name);
   if (q.length < 2) return null;
-  const names = PLACES.map((p) => ({ p, all: [p.name, ...(p.also ?? [])].map(plain) }));
+  // "Cebu" and "Cebu City", and "Bangar, La Union" by its first part
+  const names = places.map((p) => {
+    const full = plain(p.name), first = plain(p.name.split(",")[0]);
+    return { p, all: [...new Set([full, first, first.replace(/ city$/, ""), first.replace(/^city of /, ""), ...(p.also ?? []).map(plain)])] };
+  });
   const exact = names.find((n) => n.all.includes(q));
   if (exact) return exact.p;
-  const inside = names.flatMap((n) => n.all.filter((a) => a.length > 2 && ` ${q} `.includes(` ${a} `)).map((a) => ({ p: n.p, size: a.length }))).sort((a, b) => b.size - a.size)[0];
+  const inside = names.flatMap((n) => n.all.filter((a) => a.length > (n.p.also ? 1 : 3) && ` ${q} `.includes(` ${a} `)).map((a) => ({ p: n.p, size: a.length }))).sort((a, b) => b.size - a.size)[0];
   if (inside) return inside.p;
   if (q.length < 4) return null;
   const starts = names.find((n) => n.all.some((a) => a.startsWith(q)));
@@ -127,7 +131,8 @@ export function understood(q: Question, place: string | null): string[] {
 
 export interface Answer { text: string; pick: Result | null; more: Result[] }
 
-export function answer(q: Question, found: { within: Result[]; beyond: Result[] }, everyone: Result[], checks: Record<string, Check>, skip: string[]): Answer {
+export interface Far { cr: Restroom; meters: number }
+export function answer(q: Question, found: { within: Result[]; beyond: Result[] }, everyone: Result[], checks: Record<string, Check>, skip: string[], far: Far[] = []): Answer {
   const fresh = (r: Result) => !skip.includes(r.cr.id) && (!q.open24 || !!r.cr.open24);
   const urgentFirst = (list: Result[]) => (q.urgent ? [...list].sort((a, b) => a.minutes - b.minutes) : list);
   const within = urgentFirst(found.within.filter(fresh));
@@ -158,5 +163,7 @@ export function answer(q: Question, found: { within: Result[]; beyond: Result[] 
     const why = q.open24 ? "No restroom around here is known to be open 24 hours." : skip.length ? "There are no more matches around here." : "Nothing around here matches all of that.";
     return { text: `${why} The nearest one is ${any.cr.name}, ${any.minutes} min away.`, pick: any, more: [] };
   }
-  return { text: skip.length ? "That was the last one I know around here." : "I do not know any restroom within 3 km of there.", pick: null, more: [] };
+  if (skip.length) return { text: "That was the last one I know around here.", pick: null, more: [] };
+  const next = far[0];
+  return { text: `No restroom is listed within walking distance. ${next ? `The closest one I know is ${next.cr.name}, about ${showMeters(next.meters)} away. ` : ""}Gas stations, malls and fast food places usually have one.`, pick: null, more: [] };
 }

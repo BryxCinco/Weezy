@@ -12,7 +12,7 @@ export function Privacy() {
       <h2>Ask Weezy</h2>
       <p>Your questions are read on your device. They are not sent to an AI service or to anyone else.</p>
       <h2>What does leave your device</h2>
-      <p>Weezy draws its own street map on your device. If you turn on Detailed online map in Settings, map pictures come from CARTO or OpenStreetMap. Like any website, they receive your internet address and the part of the map you look at.</p>
+      <p>Weezy draws its own street map on your device. If you turn on Detailed online map in Settings, or look at a place whose streets Weezy does not have, map pictures come from CARTO or OpenStreetMap. Like any website, they receive your internet address and the part of the map you look at.</p>
       <p>The website is hosted by Vercel, which receives the usual request details when the page opens. If you open directions in Google Maps, Waze or Apple Maps, that app gets the destination.</p>
       <h2>Shared links</h2>
       <p>A link you copy holds the places and notes you chose. Anyone with the link can read them.</p>
@@ -32,17 +32,17 @@ export function Help() {
       <h2>What can I ask?</h2>
       <p>What you need, how long you can wait, and where. For example “libreng CR na may bidet malapit sa Cubao” or “from Lawton to Intramuros”. Then “another one” or “kahit may bayad” to change it.</p>
       <h2>Does it work offline?</h2>
-      <p>Yes, after you have opened it once with internet. Put it on your home screen so it is easy to find.</p>
+      <p>Yes, for areas you have opened before. Going somewhere without signal? Use Save this area in Settings first. Put Weezy on your home screen so it is easy to find.</p>
       <h2>Contact</h2>
       <p>Message the maker on <Out href="https://github.com/BryxCinco">GitHub</Out>.</p>
     </Page>
   );
 }
-export function About({ count }: { count: number }) {
+export function About({ count, updated }: { count: number; updated: string }) {
   return (
     <Page title="About the map and data">
-      <p>Weezy knows {count || "hundreds of"} restrooms in Metro Manila. Most come from OpenStreetMap, as listed on 25 December 2026. The rest were picked by hand for Poopipoo.</p>
-      <p>The people who list restrooms are volunteers, so some may be closed or in a slightly different spot. When nobody has said if a place is free or has a bidet, Weezy says it is unknown.</p>
+      <p>Weezy knows {count ? count.toLocaleString("en-PH") : "many"} restrooms in the Philippines. Most come from OpenStreetMap, as listed {updated ? `on ${updated}` : "there"}. A few were picked by hand.</p>
+      <p>The people who list restrooms are volunteers, so some may be closed or in a slightly different spot. Provinces have fewer listed restrooms than Metro Manila. When nobody has said if a place is free or has a bidet, Weezy says it is unknown.</p>
       <p>Routes follow the streets of OpenStreetMap at a walking pace. They do not know about closed gates, floods or footbridges. Look around while you walk.</p>
       <h2>Credits</h2>
       <p>Map data © <Out href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</Out>, under the Open Database License. Detailed map pictures © <Out href="https://carto.com/attributions">CARTO</Out>.</p>

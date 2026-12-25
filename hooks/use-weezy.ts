@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { prepare, type World } from "@/components/map/draw";
-import { inCity, meters } from "@/lib/geo";
+import { prepare, prepareCountry, type Country, type World } from "@/components/map/draw";
+import { boxOf, isMapped, joinRoads, keysAround, keysIn, type Area, type AreaIndex, type Bounds, type Ring } from "@/lib/areas";
+import { inPhilippines, meters } from "@/lib/geo";
+import { PLACES } from "@/lib/places";
 import { find, NO_NEEDS, type Result } from "@/lib/restrooms";
-import { decodeRoads, LocalStreets, searchStreets, streetAt, type Reach } from "@/lib/roads";
-import type { Check, LatLon, Needs, Place, Restroom, RoadFile, SavedTrip, Settings, WaterFile } from "@/lib/types";
+import { decodeRoads, LocalStreets, searchStreets, streetAt, type Reach, type Roads } from "@/lib/roads";
+import type { Check, LatLon, Needs, Place, Restroom, RoadFile, SavedTrip, Settings } from "@/lib/types";
 import { useStored } from "./use-stored";
 
 export interface Spot extends Place { live: boolean }
@@ -19,10 +21,18 @@ const json = async <T,>(name: string): Promise<T> => {
   if (!res.ok) throw new Error(name);
   return (await res.json()) as T;
 };
+const NO_COUNTRY: Country = { land: [], places: [] };
+/** Streets this far around a spot are enough for every walk Weezy suggests. */
+const AROUND_M = 4500;
+/** Older squares are dropped from memory above this. They stay in the offline copy. */
+const KEEP = 24;
 
 /** Everything the screens share: the data, where the person is, and what they saved. */
 export function useWeezy() {
+  const [index, setIndex] = useState<AreaIndex | null>(null);
+  const [country, setCountry] = useState<Country>(NO_COUNTRY);
   const [world, setWorld] = useState<World | null>(null);
+  const [loading, setLoading] = useState(0);
   const [listed, setListed] = useState<Restroom[]>([]);
   const [broken, setBroken] = useState(false);
   const [spot, setSpot] = useState<Spot>(FIRST_SPOT);
@@ -36,11 +46,51 @@ export function useWeezy() {
 
   const load = useCallback(() => {
     setBroken(false);
-    Promise.all([json<RoadFile>("roads"), json<WaterFile>("water"), json<Restroom[]>("restrooms")])
-      .then(([r, w, list]) => { setListed(list); setWorld(prepare(decodeRoads(r), w)); })
+    Promise.all([json<AreaIndex>("index"), json<Restroom[]>("restrooms"), json<Ring[][]>("land"), json<Place[]>("places")])
+      .then(([i, list, land, towns]) => {
+        // The built-in places have nicknames, so they win over the same name from the map
+        const own = new Set(PLACES.map((p) => p.name));
+        setCountry(prepareCountry(land, [...PLACES, ...towns.filter((p) => !own.has(p.name))].sort((a, b) => (a.o ?? 2) - (b.o ?? 2))));
+        setListed(list);
+        setIndex(i);
+      })
       .catch(() => setBroken(true));
   }, []);
   useEffect(load, [load]);
+
+  const areas = useRef(new Map<string, Area>());
+  const waiting = useRef(new Map<string, Promise<void>>());
+  /** Loads squares that are not here yet. True when all of them are ready. */
+  const loadKeys = useCallback(async (keys: string[]): Promise<boolean> => {
+    if (!index) return false;
+    const missing = keys.filter((k) => !areas.current.has(k));
+    if (!missing.length) return true;
+    setLoading((n) => n + 1);
+    try {
+      await Promise.all(missing.map((k) => {
+        const running = waiting.current.get(k);
+        if (running) return running;
+        const job = json<{ roads: RoadFile; water: Ring[][] }>(`cells/${k}`).then((f) => { areas.current.set(k, { roads: decodeRoads(f.roads), water: f.water }); }).finally(() => waiting.current.delete(k));
+        waiting.current.set(k, job);
+        return job;
+      }));
+      for (const k of [...areas.current.keys()]) if (areas.current.size > KEEP && !keys.includes(k)) areas.current.delete(k);
+      const now = [...areas.current];
+      setWorld(prepare(joinRoads(now.map(([, a]) => a.roads)), now.map(([k, a]) => ({ bounds: boxOf(k, index.step), water: a.water }))));
+      setBroken(false);
+      return true;
+    } catch {
+      setBroken(true);
+      return false;
+    } finally {
+      setLoading((n) => n - 1);
+    }
+  }, [index]);
+  const ensure = useCallback((points: LatLon[]) => (index ? loadKeys(keysAround(index, points, AROUND_M)) : Promise.resolve(false)), [index, loadKeys]);
+  const seeView = useCallback((b: Bounds) => { if (index) { const keys = keysIn(index, b); if (keys.length <= 9) void loadKeys(keys); } }, [index, loadKeys]);
+  /** Are the streets around this spot in memory? Null when Weezy has no street map there. */
+  const hasStreets = useCallback((p: LatLon): boolean | null => (!index ? false : !isMapped(index, p) ? null : keysAround(index, [p], AROUND_M).every((k) => areas.current.has(k))), [index]);
+  useEffect(() => { void ensure([spot]); }, [ensure, spot]);
 
   const all = useMemo(() => (mine.length ? [...listed, ...mine] : listed), [listed, mine]);
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all]);
@@ -50,11 +100,11 @@ export function useWeezy() {
   const origin = useRef<LatLon>(spot);
   if (meters(origin.current, spot) > 12) origin.current = spot;
   const from = origin.current;
-  const net = useRef<LocalStreets | null>(null);
+  const net = useRef<{ roads: Roads; streets: LocalStreets } | null>(null);
   const reachFrom = useCallback((p: LatLon): Reach => {
     if (!roads) return { to: () => null };
-    if (!net.current?.covers(p)) net.current = new LocalStreets(roads, p, 3500);
-    return net.current.from(p);
+    if (net.current?.roads !== roads || !net.current.streets.covers(p)) net.current = { roads, streets: new LocalStreets(roads, p, 3500) };
+    return net.current.streets.from(p);
   }, [roads]);
   const reach = useMemo(() => reachFrom(from), [reachFrom, from]);
 
@@ -70,7 +120,7 @@ export function useWeezy() {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const p = { lat: coords.latitude, lon: coords.longitude };
-        if (!inCity(p)) { setLocating("outside"); return; }
+        if (!inPhilippines(p)) { setLocating("outside"); return; }
         setLocating("idle");
         setSpot({ ...p, name: "My location", live: true });
       },
@@ -89,7 +139,7 @@ export function useWeezy() {
   const toggleSaved = useCallback((id: string) => setSaved((old) => (old.includes(id) ? old.filter((x) => x !== id) : [id, ...old])), [setSaved]);
 
   return {
-    ready, world, roads, broken, load, all, byId, spot, from, setSpot, locating, setLocating, locate, reach, reachFrom, search, streets, nameOf,
+    ready, index, country, world, roads, loading: loading > 0, ensure, loadKeys, seeView, hasStreets, broken, load, all, byId, spot, from, setSpot, locating, setLocating, locate, reach, reachFrom, search, streets, nameOf,
     settings, setSettings, needs, setNeeds, saved, setSaved, toggleSaved, checks, setChecks, note, mine, setMine, trips, setTrips,
   };
 }

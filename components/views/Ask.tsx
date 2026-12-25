@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
 import { answer, holdOf, locate, merge, needsOf, read, understood, type Question } from "@/lib/ask";
 import { showMeters } from "@/lib/geo";
-import { describe, NO_NEEDS, type Result } from "@/lib/restrooms";
+import { closest, describe, NO_NEEDS, type Result } from "@/lib/restrooms";
 import type { LatLon, Place } from "@/lib/types";
 import type { Store } from "@/hooks/use-weezy";
 
@@ -14,28 +14,30 @@ export const NEW_TALK: Talk = { turns: [], last: null, shown: [], place: null };
 
 const EXAMPLES = ["Natatae na ako!", "Libreng CR na malapit sa Quiapo", "Bidet and tissue, 10 minutes lang", "From Divisoria to Intramuros"];
 
-/** Answers one question from the stored list. */
+type Read = ReturnType<typeof read>;
+const findPlace = (w: Store, name: string) => locate(name, w.country.places, w.all, (s) => w.streets(s, 1));
+/** The place a question is about, or null when it is about where the person is. */
+const placeOf = (w: Store, talk: Talk, q: Read): Place | null => (q.next || (talk.last && q.near === talk.last.near) ? talk.place : null) ?? (q.near ? findPlace(w, q.near) : null);
+
+/** Answers one question from the stored list. The streets of that place must be loaded. */
 export function reply(w: Store, talk: Talk, asked: string): Talk {
   const q = merge(talk.last, read(asked));
   const turn: Turn = { id: Date.now(), asked, got: [], text: "", pick: null, more: [], around: null };
   const done = (t: Partial<Turn>, rest: Partial<Talk> = {}): Talk => ({ ...talk, ...rest, turns: [...talk.turns, { ...turn, ...t }].slice(-20) });
-  const find = (name: string) => locate(name, w.all, (s) => w.streets(s, 1));
+  const find = (name: string) => findPlace(w, name);
 
   if (q.kind === "hello") return done({ text: "Hi! Tell me what you need, how long you can hold it, or where you are." });
-  if (q.kind === "unclear") return done({ text: "I only know restrooms in Metro Manila. Try “libreng CR malapit sa Cubao” or “bidet within 5 minutes”." });
+  if (q.kind === "unclear") return done({ text: "I only know restrooms in the Philippines. Try “libreng CR malapit sa Cubao” or “bidet within 5 minutes”." });
   if (q.kind === "trip") {
     const to = find(q.to ?? ""), from = q.from ? find(q.from) : w.spot;
     if (!to || !from) return done({ text: `I cannot find “${(to ? q.from : q.to) ?? ""}”. Try a landmark, a mall or a street.` });
     return done({ text: `Here is the walk from ${from.name} to ${to.name}, with the restrooms on the way.`, trip: { from: { name: from.name, lat: from.lat, lon: from.lon }, to } });
   }
-  let place = q.next || (talk.last && q.near === talk.last.near) ? talk.place : null;
-  if (q.near && !place) {
-    place = find(q.near);
-    if (!place) return done({ text: `I cannot find “${q.near}”. Try a landmark, a mall or a street.` });
-  }
+  const place = placeOf(w, talk, q);
+  if (q.near && !place) return done({ text: `I cannot find “${q.near}”. Try a city, a landmark, a mall or a street.` });
   const at = place ?? w.from;
   const skip = q.next ? talk.shown : [];
-  const a = answer(q, w.search(at, holdOf(q), needsOf(q)), w.search(at, 60, NO_NEEDS).within, w.checks, skip);
+  const a = answer(q, w.search(at, holdOf(q), needsOf(q)), w.search(at, 60, NO_NEEDS).within, w.checks, skip, closest(w.all, at, 1));
   return done(
     { got: understood(q, place?.name ?? null), text: a.text, pick: a.pick, more: a.more, around: at },
     { last: q, place, shown: a.pick ? [...skip, a.pick.cr.id] : skip },
@@ -48,7 +50,18 @@ export function Ask({ w, talk, setTalk, go, walkTo, openTrip }: Props) {
   const end = useRef<HTMLDivElement>(null);
   const count = talk.turns.length;
   useEffect(() => { if (count) end.current?.scrollIntoView({ block: "end" }); }, [count]);
-  const send = (s: string) => { if (!s.trim() || !w.world) return; setTalk(reply(w, talk, s.trim())); setText(""); };
+  // A question about another place first needs the streets of that place
+  const [asking, setAsking] = useState("");
+  const { ensure, hasStreets, loading } = w;
+  useEffect(() => {
+    if (!asking) return;
+    const q = merge(talk.last, read(asking));
+    const at = q.kind === "find" ? placeOf(w, talk, q) ?? w.from : null;
+    if (at && hasStreets(at) === false) { if (!loading && !w.broken) void ensure([at]); if (!w.broken) return; }
+    setTalk(reply(w, talk, asking));
+    setAsking("");
+  }, [asking, w, talk, setTalk, ensure, hasStreets, loading]);
+  const send = (s: string) => { if (!s.trim() || !w.index || asking) return; setAsking(s.trim()); setText(""); };
   const fromHere = w.spot.live ? "your location" : w.spot.name;
 
   return (
@@ -87,12 +100,13 @@ export function Ask({ w, talk, setTalk, go, walkTo, openTrip }: Props) {
               {i === count - 1 && t.pick && <button type="button" className="link mt-2 min-h-11 text-[15px]" onClick={() => send("Another one")}>Another one</button>}
             </li>
           ))}
+          {asking && <li role="status" className="text-soft">Opening the map of that place...</li>}
         </ol>
-        <div ref={end} />
+        <div ref={end} className="scroll-mb-24" />
       </div>
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="sticky bottom-0 flex gap-2 border-t border-line bg-paper px-5 py-3 md:px-7">
         <input id="ask" aria-label="Your question" className="field flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="Saan may malapit na CR?" autoComplete="off" enterKeyHint="send" maxLength={200} />
-        <button type="submit" aria-label="Ask" disabled={!w.world} className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-salmon text-onsalmon disabled:opacity-60"><Icon name="send" bold /></button>
+        <button type="submit" aria-label="Ask" disabled={!w.index} className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-salmon text-onsalmon disabled:opacity-60"><Icon name="send" bold /></button>
       </form>
     </div>
   );

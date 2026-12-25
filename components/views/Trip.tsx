@@ -6,11 +6,11 @@ import { advice, type Trip as Plan } from "@/lib/trip";
 import type { Place } from "@/lib/types";
 import type { Store } from "@/hooks/use-weezy";
 
-interface Props { w: Store; from: Place; to: Place | null; setFrom: (p: Place) => void; setTo: (p: Place) => void; swap: () => void; plan: Plan | null | "far"; go: (to: string) => void }
+interface Props { w: Store; from: Place; to: Place | null; setFrom: (p: Place) => void; setTo: (p: Place) => void; swap: () => void; plan: Plan | null | "far" | "loading"; go: (to: string) => void }
 
 export function Trip({ w, from, to, setFrom, setTo, swap, plan, go }: Props) {
   const pace = w.settings.pace;
-  const known = plan && plan !== "far" ? plan : null;
+  const known = plan && typeof plan !== "string" ? plan : null;
   const tip = known && advice(known, pace);
   const key = to ? `${from.name}>${to.name}` : "";
   const kept = w.trips.some((t) => `${t.from.name}>${t.to.name}` === key);
@@ -35,6 +35,7 @@ export function Trip({ w, from, to, setFrom, setTo, swap, plan, go }: Props) {
         {to && <div className="pb-0.5"><RoundButton icon="swap" label="Swap start and end" onClick={swap} /></div>}
       </div>
       {!to && <div><h1 className="h-title">Know before you walk</h1><p className="mt-2 text-soft">Pick where you are going. Weezy shows the restrooms on the way and warns you about the longest part without one.</p></div>}
+      {plan === "loading" && <p role="status" className="text-soft">Opening the streets on the way...</p>}
       {plan === "far" && <p role="alert" className="rounded-xl bg-pale px-4 py-3">That is too far to walk, or there is no walking route. Try two places within 12 km.</p>}
       {known && tip && (
         <>

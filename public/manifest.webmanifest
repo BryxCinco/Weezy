@@ -1,7 +1,7 @@
 {
   "name": "Weezy, restroom finder",
   "short_name": "Weezy",
-  "description": "Find a restroom you can reach in time in Metro Manila.",
+  "description": "Find a restroom you can reach in time in the Philippines.",
   "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
   "background_color": "#ffffff", "theme_color": "#ff8a85", "lang": "en",
   "categories": ["navigation", "travel", "utilities"],

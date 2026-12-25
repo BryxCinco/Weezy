@@ -2,7 +2,6 @@
 
 import { useId, useMemo, useState } from "react";
 import { plain } from "@/lib/ask";
-import { PLACES } from "@/lib/places";
 import type { Place } from "@/lib/types";
 import type { Store } from "@/hooks/use-weezy";
 import { Icon } from "./ui";
@@ -18,8 +17,10 @@ export function PlacePicker({ w, label, value, onPick, onLocate, onMap }: Props)
   const options = useMemo<Place[]>(() => {
     if (text === null) return [];
     const q = plain(text);
-    if (!q) return PLACES.slice(0, 6);
-    const known = PLACES.filter((p) => [p.name, ...(p.also ?? [])].some((n) => plain(n).includes(q)));
+    const { places } = w.country;
+    if (!q) return places.slice(0, 6);
+    // Names that start with the text first, then cities before small places
+    const known = places.flatMap((p) => { const at = Math.min(...[p.name, ...(p.also ?? [])].map((n) => { const i = ` ${plain(n)}`.indexOf(` ${q}`); return i < 0 ? 99 : i; })); return at === 99 ? [] : [{ p, rank: (at ? 10 : 0) + (p.o ?? 2) }]; }).sort((a, b) => a.rank - b.rank).slice(0, 8).map((o) => o.p);
     const crs = w.all.filter((c) => !c.name.startsWith("Restroom") && plain(c.name).includes(q)).slice(0, 4);
     return [...known, ...crs, ...w.streets(text, 8)].filter((p, i, a) => a.findIndex((o) => o.name === p.name) === i).slice(0, 8);
   }, [text, w]);
@@ -31,7 +32,7 @@ export function PlacePicker({ w, label, value, onPick, onLocate, onMap }: Props)
       <div className="relative">
         <input id={id} role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" enterKeyHint="search"
           aria-activedescendant={open && options[mark] ? `${id}-${mark}` : undefined}
-          className={`field font-medium ${onLocate ? "pr-14" : ""}`} value={text ?? value} placeholder="Landmark or street"
+          className={`field font-medium ${onLocate ? "pr-14" : ""}`} value={text ?? value} placeholder="City, landmark or street"
           onFocus={() => { setText(""); setMark(0); }} onChange={(e) => { setText(e.target.value); setMark(0); }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setMark((m) => Math.min(options.length - 1, m + 1)); }

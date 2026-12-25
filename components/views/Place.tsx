@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { mapsLink } from "./Walk";
 import { CopyButton, RoundButton, Section } from "@/components/ui";
-import { showMeters, minutesFor } from "@/lib/geo";
+import { meters, showMeters, minutesFor } from "@/lib/geo";
 import { fact, feeText, NEED_KEYS, NEED_LABEL } from "@/lib/restrooms";
 import { pack } from "@/lib/share";
 import type { Check, NeedKey, Restroom } from "@/lib/types";
@@ -28,15 +29,15 @@ export function Place({ w, cr, back, walkTo }: { w: Store; cr: Restroom; back: (
         <div className="flex items-center justify-between"><RoundButton icon="back" label="Back" onClick={back} /><button type="button" aria-pressed={saved} onClick={() => w.toggleSaved(cr.id)} className={`h-11 rounded-full px-5 font-bold ${saved ? "bg-salmon text-onsalmon" : "bg-pale"}`}>{saved ? "Saved" : "Save"}</button></div>
         <h1 className="h-title mt-4">{cr.name}</h1>
         {cr.area && !cr.name.includes(cr.area) && <p className="mt-1 text-soft">{cr.area}</p>}
-        <p className="mt-2 font-semibold">{walk ? `${minutesFor(walk.meters, w.settings.pace)} min walk, ${showMeters(walk.meters)}. ` : "Too far to walk from here. "}<span className={free ? "text-free" : ""}>{free === null ? "Fee unknown." : free ? "Free to use." : `${feeText(cr, check)}.`}</span></p>
+        <p className="mt-2 font-semibold">{walk ? `${minutesFor(walk.meters, w.settings.pace)} min walk, ${showMeters(walk.meters)}. ` : `${showMeters(meters(w.from, cr))} away in a straight line, too far to walk. `}<span className={free ? "text-free" : ""}>{free === null ? "Fee unknown." : free ? "Free to use." : `${feeText(cr, check)}.`}</span></p>
         {about && <p className="mt-1 text-soft">{about}.</p>}
         <div className="mt-4 flex gap-2">
-          <button type="button" className="btn-main flex-1" onClick={() => walkTo(cr.id)}>Get directions</button>
+          {walk ? <button type="button" className="btn-main flex-1" onClick={() => walkTo(cr.id)}>Get directions</button> : <a className="btn-main flex-1" target="_blank" rel="noreferrer" href={mapsLink("google", cr)}>Open in Google Maps</a>}
           <div className="w-28"><CopyButton label="Share" text={link} className="btn-line h-[54px] w-full px-2" /></div>
         </div>
       </div>
       <Section title="Is it still here?">
-        <p className="mb-2.5 text-[15px] text-soft" role="status">{check?.here === true ? `You confirmed it on ${day}.` : check?.here === false ? "Hidden from your results for 12 hours." : cr.source === "me" ? "You added this one." : cr.source === "osm" ? "Listed on OpenStreetMap. You have not checked it yet." : "On the Poopipoo list. You have not checked it yet."}</p>
+        <p className="mb-2.5 text-[15px] text-soft" role="status">{check?.here === true ? `You confirmed it on ${day}.` : check?.here === false ? "Hidden from your results for 12 hours." : cr.source === "me" ? "You added this one." : cr.source === "osm" ? "Listed on OpenStreetMap. You have not checked it yet." : "Picked by hand. You have not checked it yet."}</p>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" aria-pressed={check?.here === true} className={yesNo(check?.here === true)} onClick={() => w.note(cr.id, { here: check?.here === true ? undefined : true })}>Yes, still here</button>
           <button type="button" aria-pressed={check?.here === false} className={yesNo(check?.here === false)} onClick={() => w.note(cr.id, { here: check?.here === false ? undefined : false })}>Closed or gone</button>

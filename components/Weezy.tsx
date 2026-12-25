@@ -14,11 +14,11 @@ import { Trip } from "@/components/views/Trip";
 import { mapsLink, WalkTo } from "@/components/views/Walk";
 import { useWalk } from "@/hooks/use-walk";
 import { useWeezy, type Spot } from "@/hooks/use-weezy";
-import { along, minutesFor, pointAt } from "@/lib/geo";
+import { along, meters, minutesFor, pointAt } from "@/lib/geo";
 import { isHidden, match } from "@/lib/restrooms";
 import { steps } from "@/lib/roads";
 import { unpack } from "@/lib/share";
-import { planTrip } from "@/lib/trip";
+import { MAX_TRIP, planTrip } from "@/lib/trip";
 import type { LatLon, Place as Named } from "@/lib/types";
 
 const StreetMap = dynamic(() => import("@/components/map/StreetMap"), { ssr: false, loading: () => <div className="h-full bg-land" /> });
@@ -82,7 +82,14 @@ export function Weezy() {
   const openTrip = (t: { from: Named; to: Named }) => { setTripFrom(t.from.name === spot.name ? null : t.from); setTripTo(t.to); go("trip"); };
 
   const start = tripFrom ?? spot;
-  const plan = useMemo(() => (view === "trip" && tripTo && world ? planTrip(world.roads, all.filter((c) => !isHidden(checks[c.id])), start, tripTo) ?? ("far" as const) : null), [view, tripTo, world, all, checks, start]);
+  // A walk of up to 12 km can cross a few squares of the map
+  const { ensure, hasStreets, index } = w;
+  const line = useMemo<LatLon[]>(() => (tripTo && meters(start, tripTo) <= MAX_TRIP ? [0, 0.33, 0.66, 1].map((k) => ({ lat: start.lat + (tripTo.lat - start.lat) * k, lon: start.lon + (tripTo.lon - start.lon) * k })) : []), [start, tripTo]);
+  useEffect(() => { if (view === "trip" && line.length) void ensure(line); }, [view, line, ensure]);
+  const seen = view === "place" || view === "walk" ? cr : null;
+  useEffect(() => { if (seen) void ensure([seen]); }, [seen, ensure]);
+  const lineReady = line.every((p) => hasStreets(p) !== false);
+  const plan = useMemo(() => (view !== "trip" || !tripTo || !index ? null : !lineReady ? ("loading" as const) : world ? planTrip(world.roads, all.filter((c) => !isHidden(checks[c.id])), start, tripTo) ?? ("far" as const) : ("far" as const)), [view, tripTo, index, lineReady, world, all, checks, start]);
   const walkStart = walkFrom ?? from;
   const walkRoute = useMemo(() => (view === "walk" && cr ? (walkStart === from ? reach : reachFrom(walkStart)).to(cr) : null), [view, cr, walkStart, from, reach, reachFrom]);
   const walkSteps = useMemo(() => (walkRoute ? steps(walkRoute) : []), [walkRoute]);
@@ -106,7 +113,7 @@ export function Weezy() {
     if (nav.walk) return { ...v, start: nav.walk.pos, live: true, pins: [nav.walk.cr], strong: [nav.walk.cr.id], route: nav.walk.route.path, end: nav.walk.cr, camera: `nav${nav.walk.key}`, fit: [nav.walk.pos], follow: !nav.arrived };
     if (view === "walk" && cr) return target(cr, walkStart, min, `walk${cr.id}${ready}`);
     if (view === "place" && cr) return target(cr, from, min, `place${cr.id}${ready}`);
-    if (view === "trip" && plan && plan !== "far" && tripTo) {
+    if (view === "trip" && plan && typeof plan !== "string" && tripTo) {
       const { route, gap, stops } = plan;
       const long = minutesFor(gap.to - gap.from, settings.pace);
       const cut = [pointAt(route.path, gap.from), ...route.path.filter((p) => { const a = along(route.path, p).along; return a > gap.from && a < gap.to; }), pointAt(route.path, gap.to)];
@@ -145,14 +152,14 @@ export function Weezy() {
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className={`${mapHeight} relative shrink-0 md:order-2 md:h-auto md:flex-1 md:shrink ${page ? "md:hidden" : ""}`}>
-          <StreetMap view={mapView} world={world} dark={dark} online={online && settings.onlineMap && !process.env.NEXT_PUBLIC_PREVIEW} onPick={pick} onCenter={setCenter} />
+          <StreetMap view={mapView} world={world} dark={dark} online={online && (settings.onlineMap || w.hasStreets(from) === null) && !process.env.NEXT_PUBLIC_PREVIEW} onPick={pick} onCenter={setCenter} onView={w.seeView} country={w.country} />
           {pointing && (
             <div className="absolute inset-x-4 bottom-8 z-[1000] flex gap-2">
               <button type="button" className="btn flex-1 bg-salmon font-bold text-onsalmon" onClick={() => { if (center) { const s: Spot = { ...center, name: w.nameOf(center), live: false }; w.setSpot(s); } setPointing(false); }}>I am here</button>
               <button type="button" className="btn border-[1.5px] border-ink bg-paper" onClick={() => setPointing(false)}>Cancel</button>
             </div>
           )}
-          {w.broken && <div role="alert" className="absolute inset-x-4 top-4 z-[1000] rounded-xl bg-paper p-4"><p>The restroom list did not load. Check your internet.</p><button type="button" className="btn mt-2 w-full bg-salmon text-onsalmon" onClick={w.load}>Try again</button></div>}
+          {w.broken && <div role="alert" className="absolute inset-x-4 top-4 z-[1000] rounded-xl bg-paper p-4"><p>This part of the map did not load. Check your internet.</p><button type="button" className="btn mt-2 w-full bg-salmon text-onsalmon" onClick={() => { if (w.index) void ensure([spot]); else w.load(); }}>Try again</button></div>}
         </div>
 
         <main ref={panel} className={`relative z-10 min-h-0 flex-1 overflow-y-auto bg-paper md:order-1 md:mt-0 md:rounded-none ${page || view === "needs" || view === "saved" ? "pt-[env(safe-area-inset-top)]" : "-mt-4 rounded-t-2xl border-t border-line md:border-t-0"} ${page ? "" : "md:w-[380px] md:flex-none md:border-r md:border-line"}`}>
@@ -166,7 +173,7 @@ export function Weezy() {
             : view === "get" ? <Received w={w} shared={shared} close={() => go("map")} />
             : view === "place" && cr ? <Place key={cr.id} w={w} cr={cr} back={back} walkTo={walkTo} />
             : view === "walk" && cr ? <WalkTo w={w} nav={nav} cr={cr} route={walkRoute} list={walkSteps} fromName={walkFrom ? talk.place?.name ?? "there" : spot.name} back={back} begin={(mode) => nav.start(cr, walkStart, mode)} check={() => go(`place-${cr.id}`)} />
-            : page ? <div className="mx-auto max-w-2xl p-5 md:py-10"><a href="#options" className="mb-5 grid h-11 w-11 place-items-center rounded-full bg-pale" aria-label="Back to settings"><Icon name="back" size={20} bold /></a>{view === "privacy" ? <Privacy /> : view === "help" ? <Help /> : <About count={w.all.length - w.mine.length} />}</div>
+            : page ? <div className="mx-auto max-w-2xl p-5 md:py-10"><a href="#options" className="mb-5 grid h-11 w-11 place-items-center rounded-full bg-pale" aria-label="Back to settings"><Icon name="back" size={20} bold /></a>{view === "privacy" ? <Privacy /> : view === "help" ? <Help /> : <About count={w.all.length - w.mine.length} updated={w.index?.updated ?? ""} />}</div>
             : <Find w={w} hold={hold} setHold={(n) => { setHold(n); setPicked(null); }} found={found} picked={picked} setPicked={setPicked} go={go} walkTo={walkTo} onMap={() => { setCenter(null); setPointing(true); }} />}
         </main>
       </div>

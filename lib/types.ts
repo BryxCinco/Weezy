@@ -40,7 +40,7 @@ export interface Needs {
 }
 export type NeedKey = Exclude<keyof Needs, "unknown">;
 
-export interface Place extends LatLon { name: string; also?: string[] }
+export interface Place extends LatLon { name: string; also?: string[]; /** 0 city, 1 town, 2 district or landmark, 3 quarter */ o?: number }
 export interface SavedTrip { from: Place; to: Place; minutes: number; advice: string }
 export interface Settings {
   pace: "slow" | "normal" | "fast";
@@ -52,5 +52,3 @@ export interface Settings {
   onlineMap: boolean;
 }
 export interface RoadFile { names: string[]; cls: string; name: number[]; lines: string }
-export type Rings = [number, number][][][];
-export interface WaterFile { river: Rings; water: Rings }

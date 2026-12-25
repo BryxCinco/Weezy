@@ -1,44 +1,45 @@
 import type { LatLon, Settings } from "./types";
 
-// Flat-earth maths around the middle of Metro Manila: under 0.1% error across the city.
-const LAT0 = 14.58;
-const LON0 = 121.0;
+// Flat-earth maths. A degree of longitude is shorter further north, so flat
+// coordinates are always made around a nearby latitude (`ref`).
+const LON0 = 122;
 const M_PER_LAT = 110_640;
-const M_PER_LON = 111_320 * Math.cos((LAT0 * Math.PI) / 180);
+const perLon = (lat: number) => 111_320 * Math.cos((lat * Math.PI) / 180);
 
 export interface XY { x: number; y: number }
-/** Metres from the middle of the city, y points down. */
-export const toXY = (p: LatLon): XY => ({ x: (p.lon - LON0) * M_PER_LON, y: (LAT0 - p.lat) * M_PER_LAT });
-export const toLatLon = (p: XY): LatLon => ({ lat: LAT0 - p.y / M_PER_LAT, lon: LON0 + p.x / M_PER_LON });
+/** Flat position in metres, y points down. Only compare positions made with the same `ref`. */
+export const toXY = (p: LatLon, ref: number): XY => ({ x: (p.lon - LON0) * perLon(ref), y: -p.lat * M_PER_LAT });
+export const toLatLon = (p: XY, ref: number): LatLon => ({ lat: -p.y / M_PER_LAT, lon: LON0 + p.x / perLon(ref) });
 
 export function meters(a: LatLon, b: LatLon): number {
-  const p = toXY(a), q = toXY(b);
+  const ref = (a.lat + b.lat) / 2;
+  const p = toXY(a, ref), q = toXY(b, ref);
   return Math.hypot(p.x - q.x, p.y - q.y);
 }
 /** 0 = north, 90 = east. */
 export function bearing(from: LatLon, to: LatLon): number {
-  const p = toXY(from), q = toXY(to);
+  const p = toXY(from, from.lat), q = toXY(to, from.lat);
   return ((Math.atan2(q.x - p.x, p.y - q.y) * 180) / Math.PI + 360) % 360;
 }
 
 const PACE: Record<Settings["pace"], number> = { slow: 55, normal: 75, fast: 95 };
 export const minutesFor = (m: number, pace: Settings["pace"] = "normal"): number => Math.max(1, Math.ceil(m / PACE[pace]));
 export const showMeters = (m: number): string => (m < 1000 ? `${Math.max(5, Math.round(m / 5) * 5)} m` : `${(m / 1000).toFixed(1)} km`);
-/** Weezy only knows Metro Manila. */
-export const inCity = (p: LatLon): boolean => p.lat > 14.35 && p.lat < 14.79 && p.lon > 120.9 && p.lon < 121.14;
+export const inPhilippines = (p: LatLon): boolean => p.lat > 4.4 && p.lat < 21.3 && p.lon > 116.7 && p.lon < 126.8;
 
 /** The closest spot on a path: how far along it is, and how far off the path we are. */
 export function along(path: LatLon[], at: LatLon): { along: number; off: number; index: number; point: LatLon } {
-  const q = toXY(at);
+  const ref = path[0].lat;
+  const q = toXY(at, ref);
   let best = { along: 0, off: Infinity, index: 0, point: path[0] };
   let done = 0;
   for (let i = 1; i < path.length; i++) {
-    const a = toXY(path[i - 1]), b = toXY(path[i]);
+    const a = toXY(path[i - 1], ref), b = toXY(path[i], ref);
     const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
     const k = len ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (len * len))) : 0;
     const p = { x: a.x + k * dx, y: a.y + k * dy };
     const off = Math.hypot(p.x - q.x, p.y - q.y);
-    if (off < best.off) best = { along: done + k * len, off, index: i - 1, point: toLatLon(p) };
+    if (off < best.off) best = { along: done + k * len, off, index: i - 1, point: toLatLon(p, ref) };
     done += len;
   }
   return best;

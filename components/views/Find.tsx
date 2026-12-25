@@ -1,14 +1,14 @@
 import { PlacePicker } from "@/components/PlacePicker";
-import { Choice, Icon } from "@/components/ui";
+import { Choice, Icon, Row } from "@/components/ui";
 import { showMeters } from "@/lib/geo";
-import { describe, NEED_KEYS, NEED_LABEL, type Result } from "@/lib/restrooms";
+import { closest, describe, NEED_KEYS, NEED_LABEL, type Result } from "@/lib/restrooms";
 import type { Locating, Store } from "@/hooks/use-weezy";
 
 export const HOLDS = [2, 5, 10, 15, 60].map((value) => ({ value, label: value === 60 ? "Any" : `${value} min` }));
 const PROBLEM: Partial<Record<Locating, string>> = {
   denied: process.env.NEXT_PUBLIC_PREVIEW ? "This preview link is not allowed to read your location. It works on the published website. For now, type where you are." : "Location is blocked for this site. Allow it in your browser settings, or type where you are.",
   failed: "Your location could not be found. Type where you are instead.",
-  outside: "You are outside Metro Manila. Type a place in the city to look around.",
+  outside: "You are outside the Philippines. Type a place to look around.",
 };
 
 export function LocateProblem({ state }: { state: Locating }) {
@@ -24,6 +24,8 @@ export function Find({ w, hold, setHold, found, picked, setPicked, go, walkTo, o
   const { within, beyond } = found;
   const list = within.length ? within.slice(0, 12) : beyond.slice(0, 5);
   const active = list.find((r) => r.cr.id === picked) ?? list[0];
+  const streets = w.hasStreets(w.from);
+  const far = w.index && streets !== false && !list.length ? closest(w.all, w.from, 3) : [];
   const wants = NEED_KEYS.filter((k) => w.needs[k]).map((k) => NEED_LABEL[k]);
   return (
     <div className="flex flex-col gap-4 p-5 md:p-7 md:pt-5">
@@ -37,10 +39,17 @@ export function Find({ w, hold, setHold, found, picked, setPicked, go, walkTo, o
         <Choice label="How long can you hold it?" options={HOLDS} value={hold} onChange={setHold} />
       </div>
       <div className="flex items-center justify-between gap-3">
-        <p role="status" className="text-[15px] text-soft">{!w.world ? "Opening the map..." : within.length ? `${within.length} ${within.length === 1 ? "restroom" : "restrooms"} ${hold === 60 ? "around here" : `within ${hold} min on foot`}` : beyond.length ? `None within ${hold} min. The closest ones:` : "No match around here."}</p>
+        <p role="status" className="text-[15px] text-soft">{streets === false ? "Opening the map of this area..." : within.length ? `${within.length} ${within.length === 1 ? "restroom" : "restrooms"} ${hold === 60 ? "around here" : `within ${hold} min on foot`}` : beyond.length ? `None within ${hold} min. The closest ones:` : streets === null ? "No street map here yet." : "Nothing listed within a walk."}</p>
         <button type="button" onClick={() => go("needs")} className="link min-h-11 shrink-0 text-[15px]">{wants.length ? `Needs: ${wants.length}` : "My needs"}</button>
       </div>
-      {w.world && !list.length && <button type="button" onClick={() => go("needs")} className="btn-line w-full">Change my needs</button>}
+      {streets === null && <p className="rounded-xl bg-pale px-4 py-3 text-[15px]">Weezy does not have the streets of this place yet, so it cannot measure a walk.{far.length ? "" : " Gas stations, malls and fast food places usually have a restroom."}</p>}
+      {far.length > 0 && (
+        <div>
+          <p className="text-[15px]">Gas stations, malls and fast food places usually have one. The closest ones on the list, in a straight line:</p>
+          <div className="mt-2">{far.map((f) => <Row key={f.cr.id} title={f.cr.name} line={`${showMeters(f.meters)}. ${describe(f.cr, w.checks[f.cr.id])}`} onClick={() => go(`place-${f.cr.id}`)} />)}</div>
+          {wants.length > 0 && <button type="button" onClick={() => go("needs")} className="btn-line mt-4 w-full">Change my needs</button>}
+        </div>
+      )}
       <ul className="-mx-2 -mt-2">
         {list.map((r) => {
           const on = r === active;

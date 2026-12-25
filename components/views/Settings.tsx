@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Choice, CopyButton, Row, Section, Switch } from "@/components/ui";
 import { reloadStored } from "@/hooks/use-stored";
 import type { Store } from "@/hooks/use-weezy";
+import { keysAround } from "@/lib/areas";
 import { deleteData, exportData, importData } from "@/lib/backup";
 import { minutesFor } from "@/lib/geo";
 import { NEED_KEYS, NEED_LABEL } from "@/lib/restrooms";
@@ -15,6 +16,10 @@ export function Settings({ w, go }: { w: Store; go: (to: string) => void }) {
   const [erase, setErase] = useState(0);
   const [message, setMessage] = useState("");
   const [pasted, setPasted] = useState("");
+  const [saving, setSaving] = useState<"" | "busy" | "done" | "failed">("");
+  const areaKeys = w.index ? keysAround(w.index, [w.from], 25_000) : [];
+  const areaKb = areaKeys.reduce((n, k) => n + (w.index?.cells[k] ?? 0), 0);
+  const saveArea = () => { setSaving("busy"); void w.loadKeys(areaKeys).then((ok) => setSaving(ok ? "done" : "failed")); };
   const file = useRef<HTMLInputElement>(null);
   const wants = NEED_KEYS.filter((k) => w.needs[k]).map((k) => NEED_LABEL[k]).join(", ");
   const restore = (text: string) => { const ok = importData(text); if (ok) { reloadStored(); setOpen(""); setPasted(""); } setMessage(ok ? "Your copy is back." : "That is not a copy from Weezy. Nothing was changed."); };
@@ -43,6 +48,7 @@ export function Settings({ w, go }: { w: Store; go: (to: string) => void }) {
             <Switch name="Vibrate" line="Before each turn and when you arrive. Not on iPhone." on={s.buzz} onChange={(buzz) => set({ buzz })} />
             <Switch name="Read directions aloud" line="Uses the voice of your device" on={s.voice} onChange={(voice) => set({ voice })} />
             <Switch name="Detailed online map" line={s.onlineMap ? "Shows buildings and shops. Uses data." : "Off. The street map on your device is used."} on={s.onlineMap} onChange={(onlineMap) => set({ onlineMap })} />
+            <button type="button" disabled={!w.index || saving === "busy"} onClick={saveArea} className="flex min-h-[68px] w-full items-center border-b border-line py-2 text-left"><span aria-live="polite"><strong className="block leading-tight">{saving === "busy" ? "Saving..." : "Save this area for offline"}</strong><span className="text-sm text-soft">{saving === "done" ? `Saved. Weezy works offline around ${w.spot.name}.` : saving === "failed" ? "It did not finish. Check your internet and try again." : `25 km around ${w.spot.name}, about ${Math.max(1, Math.round(areaKb / 1024))} MB`}</span></span></button>
           </div>
         </div>
         <div className="flex flex-col gap-8">

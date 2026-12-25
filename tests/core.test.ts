@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { isMapped, joinRoads, keysAround, type AreaIndex } from "../lib/areas.ts";
 import { answer, holdOf, locate, merge, needsOf, read } from "../lib/ask.ts";
-import { meters, minutesFor } from "../lib/geo.ts";
+import { bearing, inPhilippines, meters, minutesFor, toLatLon, toXY } from "../lib/geo.ts";
+import { PLACES } from "../lib/places.ts";
 import { fact, find, isHidden, NO_NEEDS } from "../lib/restrooms.ts";
 import { decodeRoads, LocalStreets, sayStep, searchStreets, steps } from "../lib/roads.ts";
 import { pack, unpack } from "../lib/share.ts";
 import { advice, planTrip } from "../lib/trip.ts";
-import type { Restroom, RoadFile } from "../lib/types.ts";
+import type { Place, Restroom, RoadFile } from "../lib/types.ts";
 
 const load = (n: string) => JSON.parse(readFileSync(new URL(`../public/data/${n}.json`, import.meta.url), "utf8"));
-const roads = decodeRoads(load("roads") as RoadFile);
+const index = load("index") as AreaIndex;
+const roads = joinRoads(Object.keys(index.cells).filter((k) => /^60[45]-7[123]$/.test(k)).map((k) => decodeRoads((load(`cells/${k}`) as { roads: RoadFile }).roads)));
+const places = [...PLACES, ...(load("places") as Place[])];
 const crs = load("restrooms") as Restroom[];
 const recto = { lat: 14.6034, lon: 120.9823 };
 const net = new LocalStreets(roads, recto);
@@ -22,11 +26,11 @@ const run = (text: string, before = null as ReturnType<typeof read> | null, skip
   return { q, a: answer(q, find(crs, recto, walk, o), find(crs, recto, walk, { ...o, needs: NO_NEEDS, hold: 60 }).within, {}, skip) };
 };
 
-test("data: every restroom is in Metro Manila with a unique id and name", () => {
+test("data: every restroom is in the Philippines with a unique id and name", () => {
   assert.ok(crs.length > 500);
   assert.equal(new Set(crs.map((c) => c.id)).size, crs.length);
   assert.equal(new Set(crs.map((c) => c.name)).size, crs.length);
-  for (const c of crs) assert.ok(c.lat > 14.35 && c.lat < 14.79 && c.lon > 120.9 && c.lon < 121.14, c.name);
+  for (const c of crs) assert.ok(inPhilippines(c), c.name);
 });
 test("route: follows streets and is never shorter than a straight line", () => {
   const goal = crs.find((c) => c.name.startsWith("Carriedo"))!;
@@ -69,10 +73,10 @@ test("ask: trips, greetings and nonsense", () => {
 });
 test("ask: finds places by nickname and by street", () => {
   const streets = (q: string) => searchStreets(roads, q);
-  assert.equal(locate("moa", crs, streets)!.name, "SM Mall of Asia");
-  assert.equal(locate("cubao ako", crs, streets)!.name, "Cubao");
-  assert.match(locate("kalaw", crs, streets)!.name, /Kalaw/);
-  assert.equal(locate("zzzzqq", crs, streets), null);
+  assert.equal(locate("moa", places, crs, streets)!.name, "SM Mall of Asia");
+  assert.equal(locate("cubao ako", places, crs, streets)!.name, "Cubao");
+  assert.match(locate("kalaw", places, crs, streets)!.name, /Kalaw/);
+  assert.equal(locate("zzzzqq", places, crs, streets), null);
 });
 test("ask: answers only from the list and says what is unconfirmed", () => {
   const { a } = run("libreng cr");
@@ -123,4 +127,24 @@ test("route: can cross a divided avenue, and says so", () => {
   const r = new LocalStreets(roads, p).from(p).to(church)!;
   assert.ok(r.meters < 260, `${r.meters}`);
   assert.ok(steps(r).some((s) => s.turn === "cross"));
+});
+test("areas: finds the squares around a spot", () => {
+  assert.equal(isMapped(index, recto), true);
+  assert.ok(keysAround(index, [recto], 4500).includes("604-73"));
+  assert.equal(isMapped({ ...index, cells: {} }, recto), false);
+});
+test("maths: distances hold from Batanes to Tawi-Tawi", () => {
+  // One hundredth of a degree east, compared with the length of a degree at that latitude
+  for (const [lat, want] of [[20.45, 1043], [14.6, 1077], [5.03, 1109]]) {
+    assert.ok(Math.abs(meters({ lat, lon: 121 }, { lat, lon: 121.01 }) - want) < 3, `${lat}`);
+    const p = { lat, lon: 125.6 }, back = toLatLon(toXY(p, lat + 0.02), lat + 0.02);
+    assert.ok(meters(p, back) < 0.01);
+    assert.equal(Math.round(bearing({ lat, lon: 121 }, { lat, lon: 121.1 })), 90);
+  }
+});
+test("ask: cities by their short name", () => {
+  const list = [{ name: "Cebu City", lat: 10.3, lon: 123.9, o: 0 }, { name: "City of Mati", lat: 6.95, lon: 126.2, o: 0 }, { name: "San Juan, La Union", lat: 16.67, lon: 120.34, o: 1 }];
+  assert.equal(locate("cebu", list, [], () => [])!.name, "Cebu City");
+  assert.equal(locate("mati", list, [], () => [])!.name, "City of Mati");
+  assert.equal(locate("san juan la union", list, [], () => [])!.name, "San Juan, La Union");
 });

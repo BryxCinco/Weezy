@@ -1,0 +1,43 @@
+name: Build the map of the Philippines
+
+# GitHub, Actions, "Build the map of the Philippines", Run workflow.
+# It downloads the free OpenStreetMap file of the country, turns it into small
+# files, tests them and saves them in this repository. Vercel then publishes
+# the new map by itself. Run it again whenever you want fresher data.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install osmium shapely
+      - name: Download OpenStreetMap
+        run: curl -fL --retry 3 -o /tmp/ph.osm.pbf https://download.geofabrik.de/asia/philippines-latest.osm.pbf
+      - name: Build
+        run: python scripts/build_map.py /tmp/ph.osm.pbf
+      - name: Check before saving
+        run: |
+          node -e '
+            const read = (n) => JSON.parse(require("fs").readFileSync("public/data/" + n + ".json", "utf8"));
+            const squares = Object.keys(read("index").cells).length, restrooms = read("restrooms").length, places = read("places").length;
+            console.log({ squares, restrooms, places });
+            if (squares < 200 || restrooms < 1000 || places < 1000) { console.error("Too little data, not saving it."); process.exit(1); }'
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A public/data
+          git diff --cached --quiet || git commit -m "Update the map of the Philippines"
+          git push
