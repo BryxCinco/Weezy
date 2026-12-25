@@ -123,11 +123,11 @@ def cut(points):
         yield part
 
 
-GENERIC = re.compile(r"^(public |male |female |men'?s? |women'?s? )*(cr|c\.r\.|toilets?|restrooms?|comfort rooms?|wash ?rooms?|urinals?|men|women|men/women|\d+f)( rooms?)?$", re.I)
+GENERIC = re.compile(r"^(public |pay |male |female |men'?s? |women'?s? )*(cr|c\.r\.|toilets?|restrooms?|comfort rooms?|wash ?rooms?|urinals?|men|women|men/women|\d+f)( rooms?)?$", re.I)
 
 
 # Who looks after a toilet is not a name that helps anyone to find it
-OFFICE = re.compile(r"authority|mmda|miaa|corporation|government|railways|department|barangay|^sm$", re.I)
+OFFICE = re.compile(r"authority|mmda|miaa|corporation|government|railways|department|barangay|municipal|^city of|city (hall|gov)|lgu|^sm$", re.I)
 
 
 def restroom(kind, number_, lon, lat, t):
@@ -308,7 +308,12 @@ def name_restrooms(toilets, roads, places, seeds, sites=(), known=None):
         if r["source"] == "osm":
             # Hand-picked entries win within 30 m; doors 14 m apart are the same restroom
             around = [o for dx in (-1, 0, 1) for dy in (-1, 0, 1) for o in grid.get((gx + dx, gy + dy), ())]
-            if any(meters((o["lon"], o["lat"]), (r["lon"], r["lat"])) < (30 if o["source"] == "seed" else 14) for o in around):
+            same = next((o for o in around if meters((o["lon"], o["lat"]), (r["lon"], r["lat"])) < (30 if o["source"] == "seed" else 14)), None)
+            if same:
+                # A men's door next to a women's door: the place is for both
+                if same.get("only") != r.get("only") and not r.get("urinal"):
+                    same.pop("only", None)
+                    same.pop("urinal", None)
                 continue
             far, st = street(r)
             town = near(r, (0, 1), 15_000)

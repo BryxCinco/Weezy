@@ -153,6 +153,9 @@ test("maths: distances hold from Batanes to Tawi-Tawi", () => {
 test("ask: cities by their short name", () => {
   const list = [{ name: "Cebu City", lat: 10.3, lon: 123.9, o: 0 }, { name: "City of Mati", lat: 6.95, lon: 126.2, o: 0 }, { name: "San Juan, La Union", lat: 16.67, lon: 120.34, o: 1 }];
   assert.equal(locate("cebu", list, [], () => [])!.name, "Cebu City");
+  const malls = [{ name: "Seaside, Isabela", lat: 6.7, lon: 121.97, o: 2 }, { name: "SM Seaside City Cebu", lat: 10.28, lon: 123.88, o: 2 }];
+  assert.equal(locate("sm seaside", malls, [], () => [])!.name, "SM Seaside City Cebu");
+  assert.equal(locate("sm seaside", malls.slice(0, 1), [], () => []), null);
   assert.equal(locate("mati", list, [], () => [])!.name, "City of Mati");
   assert.equal(locate("san juan la union", list, [], () => [])!.name, "San Juan, La Union");
 });

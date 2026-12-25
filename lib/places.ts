@@ -47,4 +47,12 @@ export const PLACES: Place[] = [
   { name: "NAIA Terminal 3", lat: 14.519, lon: 121.014, also: ["terminal 3", "t3", "naia", "airport"] },
   { name: "NAIA Terminal 1", lat: 14.5065, lon: 121.0042, also: ["terminal 1", "t1"] },
   { name: "Alabang", lat: 14.423, lon: 121.0295, also: ["festival mall", "muntinlupa"], o: 1 },
+  { name: "Cagayan de Oro", lat: 8.4754, lon: 124.6421, also: ["cdo", "cagayan de oro city"], o: 0 },
+  { name: "General Santos", lat: 6.1122, lon: 125.1722, also: ["gensan"], o: 0 },
+  { name: "Cebu IT Park", lat: 10.3315, lon: 123.9063, also: ["it park"] },
+  { name: "Boracay", lat: 11.9684, lon: 121.92, also: ["bora", "balabag"], o: 1 },
+  { name: "Clark", lat: 15.1866, lon: 120.5574, also: ["clark airport", "clark freeport"], o: 1 },
+  { name: "El Nido", lat: 11.18, lon: 119.3905, also: ["el nido palawan"], o: 1 },
+  { name: "General Luna, Siargao", lat: 9.7826, lon: 126.1564, also: ["siargao"], o: 1 },
+  { name: "San Fernando, La Union", lat: 16.6159, lon: 120.3166, also: ["la union", "elyu"], o: 1 },
 ];

@@ -18,7 +18,7 @@ export function PlacePicker({ w, label, value, onPick, onLocate, onMap }: Props)
     if (text === null) return [];
     const q = plain(text);
     const { places } = w.country;
-    if (!q) return places.slice(0, 6);
+    if (!q) return places.filter((p) => p.also && p.o === undefined).slice(0, 6);
     // Names that start with the text first, then cities before small places
     const known = places.flatMap((p) => { const at = Math.min(...[p.name, ...(p.also ?? [])].map((n) => { const i = ` ${plain(n)}`.indexOf(` ${q}`); return i < 0 ? 99 : i; })); return at === 99 ? [] : [{ p, rank: (at ? 10 : 0) + (p.o ?? 2) }]; }).sort((a, b) => a.rank - b.rank).slice(0, 8).map((o) => o.p);
     const crs = w.all.filter((c) => !c.name.startsWith("Restroom") && plain(c.name).includes(q)).slice(0, 4);

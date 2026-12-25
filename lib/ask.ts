@@ -99,11 +99,17 @@ export function locate(name: string, places: Place[], crs: Restroom[], streets: 
   });
   const exact = names.find((n) => n.all.includes(q));
   if (exact) return exact.p;
-  const inside = names.flatMap((n) => n.all.filter((a) => a.length > (n.p.also ? 1 : 3) && ` ${q} `.includes(` ${a} `)).map((a) => ({ p: n.p, size: a.length }))).sort((a, b) => b.size - a.size)[0];
+  // "SM Seaside" for "SM Seaside City Cebu": every word asked for is in the name
+  const words = q.split(" ");
+  if (q.length >= 4) {
+    const longer = names.filter((n) => n.all.some((a) => words.every((w) => ` ${a} `.includes(` ${w} `)))).sort((a, b) => a.p.name.length - b.p.name.length)[0] ?? names.find((n) => n.all.some((a) => a.startsWith(q)));
+    if (longer) return longer.p;
+  }
+  // "Cubao station" for "Cubao". Unknown extra words can mean a very different
+  // place, so only well-known names match on a small part of the question.
+  const inside = names.flatMap((n) => n.all.filter((a) => a.length > (n.p.also ? 1 : 3) && ` ${q} `.includes(` ${a} `) && (n.p.also || (n.p.o ?? 2) === 0 || a.length >= q.length * 0.75)).map((a) => ({ p: n.p, size: a.length }))).sort((a, b) => b.size - a.size)[0];
   if (inside) return inside.p;
   if (q.length < 4) return null;
-  const starts = names.find((n) => n.all.some((a) => a.startsWith(q)));
-  if (starts) return starts.p;
   const cr = crs.find((c) => !c.name.startsWith("Restroom") && plain(c.name).includes(q));
   if (cr) return { name: cr.name, lat: cr.lat, lon: cr.lon };
   return streets(q)[0] ?? null;
