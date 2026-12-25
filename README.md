@@ -24,13 +24,13 @@ Location and offline use need https, which Vercel gives you.
 ## Map of the whole country
 
 The country is stored in squares of about 22 km, and the app only loads the ones around you.
-This folder starts with Metro Manila. To get all of the Philippines:
+This folder starts with Metro Manila. The rest is built on GitHub, by itself, after the first upload:
 
-1. On GitHub open **Actions**, **Build the map of the Philippines**, **Run workflow**.
+1. Open **Actions** to follow **Build the map of the Philippines**.
 2. It downloads the free OpenStreetMap file of the country, builds the squares, tests them and saves them here.
 3. Vercel publishes the new map by itself.
 
-Run it again whenever you want newer data. To do it on your own computer, see the top of `scripts/build_map.py`.
+Press **Run workflow** there whenever you want newer data. To do it on your own computer, see the top of `scripts/build_map.py`.
 
 ## How it works
 

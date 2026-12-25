@@ -1,11 +1,17 @@
 name: Build the map of the Philippines
 
-# GitHub, Actions, "Build the map of the Philippines", Run workflow.
+# Runs by itself on the first upload and when the builder changes. For fresher
+# data: GitHub, Actions, "Build the map of the Philippines", Run workflow.
 # It downloads the free OpenStreetMap file of the country, turns it into small
 # files, tests them and saves them in this repository. Vercel then publishes
-# the new map by itself. Run it again whenever you want fresher data.
+# the new map by itself.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/build_map.py, .github/workflows/map.yml]
+
+concurrency: map
 
 permissions:
   contents: write
@@ -36,8 +42,10 @@ jobs:
           npm test
       - name: Save
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # In the name of the owner, because Vercel can refuse commits from others on private repositories
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
           git add -A public/data
           git diff --cached --quiet || git commit -m "Update the map of the Philippines"
+          git pull --rebase origin main
           git push
