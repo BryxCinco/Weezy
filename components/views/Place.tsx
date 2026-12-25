@@ -4,7 +4,7 @@ import { useState } from "react";
 import { mapsLink } from "./Walk";
 import { CopyButton, RoundButton, Section } from "@/components/ui";
 import { meters, showMeters, minutesFor } from "@/lib/geo";
-import { fact, feeText, NEED_KEYS, NEED_LABEL } from "@/lib/restrooms";
+import { fact, feeText, KINDS, NEED_KEYS, NEED_LABEL } from "@/lib/restrooms";
 import { pack } from "@/lib/share";
 import type { Check, NeedKey, Restroom } from "@/lib/types";
 import type { Store } from "@/hooks/use-weezy";
@@ -21,7 +21,7 @@ export function Place({ w, cr, back, walkTo }: { w: Store; cr: Restroom; back: (
   const link = () => shareLink(pack([cr], w.checks, false));
   const yesNo = (on: boolean) => `h-11 min-w-[60px] rounded-xl border-[1.5px] font-semibold ${on ? "border-ink bg-pale" : "border-field"}`;
   const free = fact(cr, "free", check);
-  const about = [cr.customers && "For customers of the place", cr.urinal ? "Urinals only" : cr.only && `For ${cr.only} only`, cr.open24 && "Open 24 hours"].filter(Boolean).join(". ");
+  const about = [KINDS.find((k) => k.kind === cr.kind && k.kind !== "other")?.label, cr.customers && "For customers of the place", cr.urinal ? "Urinals only" : cr.only && `For ${cr.only} only`, cr.open24 && "Open 24 hours"].filter(Boolean).join(". ");
   const day = check ? new Date(check.at).toLocaleDateString("en-PH", { day: "numeric", month: "short" }) : "";
   return (
     <div className="flex flex-col gap-7 p-5 md:p-7">

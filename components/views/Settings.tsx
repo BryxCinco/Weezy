@@ -7,7 +7,7 @@ import type { Store } from "@/hooks/use-weezy";
 import { keysAround } from "@/lib/areas";
 import { deleteData, exportData, importData } from "@/lib/backup";
 import { minutesFor } from "@/lib/geo";
-import { NEED_KEYS, NEED_LABEL } from "@/lib/restrooms";
+import { KINDS, NEED_KEYS, NEED_LABEL } from "@/lib/restrooms";
 
 export function Settings({ w, go }: { w: Store; go: (to: string) => void }) {
   const { settings: s, setSettings } = w;
@@ -21,7 +21,7 @@ export function Settings({ w, go }: { w: Store; go: (to: string) => void }) {
   const areaKb = areaKeys.reduce((n, k) => n + (w.index?.cells[k] ?? 0), 0);
   const saveArea = () => { setSaving("busy"); void w.loadKeys(areaKeys).then((ok) => setSaving(ok ? "done" : "failed")); };
   const file = useRef<HTMLInputElement>(null);
-  const wants = NEED_KEYS.filter((k) => w.needs[k]).map((k) => NEED_LABEL[k]).join(", ");
+  const wants = [...KINDS.filter((k) => w.needs.kinds?.includes(k.kind)).map((k) => k.label), ...NEED_KEYS.filter((k) => w.needs[k]).map((k) => NEED_LABEL[k])].join(", ");
   const restore = (text: string) => { const ok = importData(text); if (ok) { reloadStored(); setOpen(""); setPasted(""); } setMessage(ok ? "Your copy is back." : "That is not a copy from Weezy. Nothing was changed."); };
   const download = () => {
     const url = URL.createObjectURL(new Blob([exportData()], { type: "application/json" }));
@@ -52,7 +52,7 @@ export function Settings({ w, go }: { w: Store; go: (to: string) => void }) {
           </div>
         </div>
         <div className="flex flex-col gap-8">
-          <Row title="What I need" line={wants || "Anything will do"} onClick={() => go("needs")} />
+          <Row title="My filters" line={wants || "Anything will do"} onClick={() => go("needs")} />
           <Section title="Your data">
             <p className="mb-1 text-[15px] text-soft">Your places, notes and settings live only in this browser. Save a copy before you change devices.</p>
             <Row title="Save a copy" line="A small file you can keep" onClick={() => { setMessage(""); setOpen(open === "save" ? "" : "save"); }} />

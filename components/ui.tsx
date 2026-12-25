@@ -13,6 +13,16 @@ const PATHS = {
   next: <path d="M9 5l7 7-7 7" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   send: <path d="M12 20V5M6 11l6-6 6 6" />,
+  gas: <><path d="M5 21V4h9v17M3 21h13M8 8h3M14 11h2.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8l-3-3" /></>,
+  mall: <path d="M5 8h14l1 13H4zM8.5 11V7a3.5 3.5 0 0 1 7 0v4" />,
+  food: <path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2.5 1.5-3.5 4.500-3.5 8.500H17" />,
+  station: <><rect x="6" y="3" width="12" height="14" rx="3" /><path d="M6 11h12M9 14h.01M15 14h.01M9 17l-3 4M15 17l3 4" /></>,
+  park: <path d="M12 21v-6M12 3 7 10h2.500L5.500 15h13L14.500 10H17z" />,
+  market: <path d="M4 9l1.500-5h13L20 9a2.700 2.700 0 0 1-5.300 0 2.700 2.700 0 0 1-5.400 0A2.700 2.700 0 0 1 4 9zM6 12.500V21h12v-8.500M10 21v-5h4v5" />,
+  church: <path d="M12 2v6M9.500 4.500h5M12 8l-5 4.500V21h10v-8.500zM10.500 21v-4h3v4M7 15l-3 2v4h3M17 15l3 2v4h-3" />,
+  school: <path d="M12 5 2 10l10 5 10-5zM6 12.500V17c3 2.700 9 2.700 12 0v-4.500M22 10v5" />,
+  hospital: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M12 8v8M8 12h8" /></>,
+  other: <><circle cx="6" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="18" cy="12" r="1" /></>,
   swap: <path d="M8 4v15M4 15l4 4 4-4M16 20V5M12 9l4-4 4 4" />,
 };
 export type IconName = keyof typeof PATHS;
@@ -20,6 +30,10 @@ export function Icon({ name, size = 24, bold }: { name: IconName; size?: number;
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={bold ? 2.5 : 2} strokeLinecap="round" strokeLinejoin="round" className="shrink-0">{PATHS[name]}</svg>;
 }
 
+/** A filter that is on or off. */
+export function Chip({ on, label, icon, onClick, onMap }: { on: boolean; label: string; icon?: IconName; onClick: () => void; onMap?: boolean }) {
+  return <button type="button" aria-pressed={on} onClick={onClick} className={`flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] text-[15px] ${icon || onMap ? "px-3.5" : "px-3.5 md:h-10 md:px-[11px]"} ${on ? "border-ink bg-salmon font-bold text-onsalmon" : `font-medium ${onMap ? "border-line bg-paper" : "border-field"}`}`}>{icon && <Icon name={icon} size={18} />}{label}</button>;
+}
 /** One choice out of a few. */
 export function Choice<T extends string | number>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (

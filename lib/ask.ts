@@ -1,6 +1,6 @@
-import { fact, NEED_KEYS, NEED_LABEL, NO_NEEDS, type Result } from "./restrooms.ts";
+import { fact, KINDS, NEED_KEYS, NEED_LABEL, NO_NEEDS, type Result } from "./restrooms.ts";
 import { showMeters } from "./geo.ts";
-import type { Check, NeedKey, Needs, Place, Restroom } from "./types";
+import type { Check, Kind, NeedKey, Needs, Place, Restroom } from "./types";
 
 /**
  * Ask Weezy. It reads a question in English, Tagalog or Taglish, picks out what
@@ -10,6 +10,8 @@ import type { Check, NeedKey, Needs, Place, Restroom } from "./types";
 export interface Question {
   kind: "find" | "trip" | "hello" | "unclear";
   needs: Partial<Record<NeedKey, boolean>>;
+  /** "cr sa gas station", "mall restroom" */
+  kinds: Kind[];
   /** Minutes the person can wait, or null when not said */
   hold: number | null;
   urgent: boolean;
@@ -33,6 +35,12 @@ const NEED_WORDS: Record<NeedKey, RegExp> = {
   soap: /\b(soap|sabon)\b/,
   wheelchair: /\b(wheel ?chairs?|pwd|accessible|disabled|naka ?wheelchair|step free)\b/,
   baby: /\b(baby|diapers?|lampin|sanggol|changing table|nappy)\b/,
+  aircon: /\b(aircon(?:ditioned)?|air ?con(?:ditioned)?|air conditioning|malamig)\b/,
+  open24: /\b(24 ?hours?|24 ?7|24 ?hrs?|24 oras|madaling araw|all night|magdamag)\b/,
+};
+const KIND_WORDS: Partial<Record<Kind, string>> = {
+  gas: "gas(?:oline)? stations?|gasolinahan|gas(?:oline)?", mall: "(?:shopping )?malls?|supermarkets?", food: "fast ?foods?|restaurants?|resto|kainan|cafes?|coffee shops?", station: "(?:train |bus |lrt |mrt )?stations?|(?:bus )?terminals?",
+  park: "parks?|parke", market: "markets?|palengke", church: "church(?:es)?|simbahan", school: "schools?|universit(?:y|ies)|eskwelahan|paaralan", hospital: "hospitals?|ospital",
 };
 const NUMBER: Record<string, number> = {
   one: 1, isang: 1, isa: 1, two: 2, dalawang: 2, dalawa: 2, dos: 2, three: 3, tatlong: 3, tatlo: 3, tres: 3, four: 4, apat: 4, "apat na": 4, five: 5, limang: 5, lima: 5, singko: 5,
@@ -69,8 +77,8 @@ export function read(text: string): Question {
   const urgent = URGENT.test(q);
 
   const base: Question = {
-    kind: "find", needs, hold, urgent, next: /\b(another|next|other one|iba|iba pa|yung iba|ibang|something else|wala na bang iba)\b/.test(q),
-    open24: /\b(24 ?hours?|24 ?7|24 ?hrs?|24 oras|madaling araw|all night|magdamag)\b/.test(q),
+    kind: "find", needs, kinds: [], hold, urgent, next: /\b(another|next|other one|iba|iba pa|yung iba|ibang|something else|wala na bang iba)\b/.test(q),
+    open24: needs.open24 === true,
     near: null, here: HERE.test(q), from: null, to: null,
   };
 
@@ -82,8 +90,14 @@ export function read(text: string): Question {
   }
   const near = /\b(?:malapit sa|malapit dito sa|near|nearest to|closest to|close to|beside|around|sa may|sa loob ng|dito sa|nandito ako sa|andito ako sa|nasa|im at|i am at|im in|i am in|at|in|sa|along)\s+(?!akin\b|me\b|here\b|dito\b|my\b|under\b|\d)(.+)$/.exec(q);
   if (near) base.near = clean(near[1]);
+  // "sa gas station" is a sort of place, "sa Cubao station" is one certain place
+  for (const [kind, words] of Object.entries(KIND_WORDS) as [Kind, string][]) {
+    const alone = base.near !== null && new RegExp(`^(?:a |an |any |mga |isang )?(?:${words})$`).test(base.near);
+    if (alone) base.near = null;
+    if (alone || new RegExp(`^(?:(?:any|nearest|closest|pinakamalapit na|malapit na|find|find a|show|hanap) )?(?:${words}) (?:na )?(?:may )?(?:cr|crs|toilets?|rest ?rooms?|banyo)\\b`).test(q)) base.kinds = [kind];
+  }
 
-  const asked = TOPIC.test(q) || Object.keys(needs).length > 0 || hold !== null || urgent || base.next || base.open24 || base.near !== null || base.here;
+  const asked = base.kinds.length > 0 || TOPIC.test(q) || Object.keys(needs).length > 0 || hold !== null || urgent || base.next || base.open24 || base.near !== null || base.here;
   if (!asked) base.kind = /^(hi|hello|hey|helo|kumusta|kamusta|good (?:morning|afternoon|evening)|thanks?|thank you|salamat|ty)\b/.test(q) ? "hello" : "unclear";
   return base;
 }
@@ -118,11 +132,11 @@ export function locate(name: string, places: Place[], crs: Restroom[], streets: 
 /** A follow-up like "yung may bidet naman" keeps what was asked before. */
 export function merge(before: Question | null, now: Question): Question {
   if (!before || before.kind !== "find" || now.kind !== "find") return now;
-  const follow = now.next || (now.near === null && !now.here && (Object.keys(now.needs).length > 0 || now.hold !== null));
+  const follow = now.next || (now.near === null && !now.here && (Object.keys(now.needs).length > 0 || now.kinds.length > 0 || now.hold !== null));
   if (!follow) return now;
-  return { ...now, needs: { ...before.needs, ...now.needs }, hold: now.hold ?? before.hold, urgent: now.urgent || (before.urgent && now.hold === null), open24: now.open24 || before.open24, near: now.near ?? (now.here ? null : before.near) };
+  return { ...now, needs: { ...before.needs, ...now.needs }, kinds: now.kinds.length ? now.kinds : before.kinds, hold: now.hold ?? before.hold, urgent: now.urgent || (before.urgent && now.hold === null), open24: now.open24 || before.open24, near: now.near ?? (now.here ? null : before.near) };
 }
-export const needsOf = (q: Question): Needs => ({ ...NO_NEEDS, ...q.needs });
+export const needsOf = (q: Question): Needs => ({ ...NO_NEEDS, ...q.needs, kinds: q.kinds });
 export const holdOf = (q: Question): number => q.hold ?? (q.urgent ? 5 : 60);
 
 /** What was understood, shown back so a wrong reading is easy to spot. */
@@ -130,7 +144,7 @@ export function understood(q: Question, place: string | null): string[] {
   const out = NEED_KEYS.filter((k) => q.needs[k]).map((k) => NEED_LABEL[k]);
   if (q.urgent) out.unshift("Urgent");
   if (q.hold !== null) out.push(`Within ${q.hold} min`);
-  if (q.open24) out.push("Open 24 hours");
+  out.push(...KINDS.filter((k) => q.kinds.includes(k.kind)).map((k) => k.label));
   if (place) out.push(`Near ${place}`);
   return out;
 }

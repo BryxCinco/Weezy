@@ -5,7 +5,7 @@ import { isMapped, joinRoads, keysAround, type AreaIndex } from "../lib/areas.ts
 import { answer, holdOf, locate, merge, needsOf, read } from "../lib/ask.ts";
 import { bearing, betterFix, inPhilippines, meters, minutesFor, toLatLon, toXY } from "../lib/geo.ts";
 import { PLACES } from "../lib/places.ts";
-import { fact, find, isHidden, NO_NEEDS } from "../lib/restrooms.ts";
+import { fact, find, isHidden, match, NO_NEEDS } from "../lib/restrooms.ts";
 import { decodeRoads, LocalStreets, sayStep, searchStreets, steps, type Roads } from "../lib/roads.ts";
 import { pack, unpack } from "../lib/share.ts";
 import { advice, planTrip } from "../lib/trip.ts";
@@ -166,4 +166,25 @@ test("a rough position does not replace an exact one", () => {
   assert.equal(betterFix(good, { ...good, accuracy: 25, at: 1000 }), true);
   assert.equal(betterFix(good, { ...good, accuracy: 1500, at: 1000 }), false);
   assert.equal(betterFix(good, { ...good, accuracy: 1500, at: 40_000 }), true);
+});
+
+test("filters: sorts of places and confirmed things first", () => {
+  const at = { area: "", fee: "free" as const, source: "osm" as const, lat: 14.6, lon: 120.98 };
+  const shell = { ...at, id: "a", name: "Shell", kind: "gas" as const, amenities: [] };
+  const mall = { ...at, id: "b", name: "Mall", kind: "mall" as const, amenities: ["bidet" as const] };
+  const street = { ...at, id: "c", name: "Restroom", amenities: [] };
+  const all = [shell, street, mall];
+  assert.equal(match(shell, { ...NO_NEEDS, kinds: ["gas"] }), "yes");
+  assert.equal(match(mall, { ...NO_NEEDS, kinds: ["gas"] }), "no");
+  assert.equal(match(street, { ...NO_NEEDS, kinds: ["other"] }), "yes");
+  const walk = (c: { id: string }) => (c.id === "b" ? 700 : 100);
+  const got = find(all, at, walk, { hold: 15, needs: { ...NO_NEEDS, bidet: true }, pace: "normal", checks: {} });
+  assert.deepEqual(got.within.map((r) => r.cr.id), ["b", "a", "c"]);
+});
+
+test("ask: a sort of place is not a place name", () => {
+  assert.deepEqual([read("cr sa gas station").kinds, read("cr sa gas station").near], [["gas"], null]);
+  assert.deepEqual(read("nearest mall restroom").kinds, ["mall"]);
+  assert.deepEqual([read("cr malapit sa Cubao station").kinds, read("cr malapit sa Cubao station").near], [[], "cubao station"]);
+  assert.equal(read("may aircon na cr").needs.aircon, true);
 });

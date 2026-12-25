@@ -3,7 +3,7 @@ import type { Amenity, Check, Restroom } from "./types";
 
 /** A list that travels inside the link itself. Nothing is stored on a server. */
 export interface Shared { restrooms: Restroom[]; notes: Record<string, string> }
-const AMENITIES: Amenity[] = ["bidet", "tissue", "soap", "wheelchair", "baby"];
+const AMENITIES: Amenity[] = ["bidet", "tissue", "soap", "wheelchair", "baby", "aircon"];
 const MAX = 40;
 
 const encode = (s: string): string => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

@@ -46,3 +46,5 @@ button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
 .leaflet-bar a:hover, .leaflet-bar a.leaflet-disabled { background: var(--pale); color: var(--ink); }
 /* OpenStreetMap has no dark tiles, so its light ones are turned around */
 .dark .tiles.osm-dark { filter: invert(0.92) hue-rotate(160deg) saturate(0.5) brightness(0.95); }
+/* Room for the row of place buttons above the zoom buttons */
+.with-chips .leaflet-top { top: 54px; }

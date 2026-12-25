@@ -143,6 +143,7 @@ def restroom(kind, number_, lon, lat, t):
         "soap": yes("handwashing:soap"),
         "wheelchair": yes("wheelchair") or yes("toilets:wheelchair"),
         "baby": yes("changing_table"),
+        "aircon": yes("air_conditioning"),
     }.items() if ok]
     men = t.get("male") in ("yes", "only", "designated") and t.get("female") not in ("yes", "only") and t.get("unisex") != "yes"
     women = t.get("female") in ("yes", "only", "designated") and t.get("male") not in ("yes", "only") and t.get("unisex") != "yes"
@@ -167,7 +168,7 @@ def restroom(kind, number_, lon, lat, t):
 def read(path, area):
     west, south, east, north = area
     inside = lambda lon, lat: west <= lon <= east and south <= lat <= north
-    roads, toilets, places, coast, lakes, sites = defaultdict(list), [], [], [], [], []
+    roads, toilets, places, coast, lakes, sites, grounds, pumps = defaultdict(list), [], [], [], [], [], [], []
 
     print("Streets", flush=True)
     ways = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY).with_locations() \
@@ -211,6 +212,8 @@ def read(path, area):
             if r:
                 toilets.append(r)
             continue
+        if t.get("amenity") == "fuel":
+            pumps.append((n.lon, n.lat))
         name = t.get("name")
         order = rank.get(t.get("place")) if "place" in t else 2 if any(t.get(k) in v for k, v in known.items()) else None
         if name and order is not None:
@@ -220,16 +223,23 @@ def read(path, area):
     wkb = osmium.geom.WKBFactory()
     building = [("shop", "mall"), ("amenity", "university"), ("amenity", "college"), ("amenity", "school"), ("amenity", "hospital"), ("amenity", "place_of_worship"),
                 ("amenity", "marketplace"), ("amenity", "bus_station"), ("aeroway", "terminal"), ("leisure", "park"), ("shop", "supermarket"), ("shop", "department_store")]
-    wet = osmium.filter.TagFilter(("natural", "water"), ("waterway", "riverbank"), ("aeroway", "aerodrome"), *building)
+    sort = {("shop", "mall"): "mall", ("shop", "supermarket"): "mall", ("shop", "department_store"): "mall", ("amenity", "university"): "school", ("amenity", "college"): "school", ("amenity", "school"): "school",
+            ("amenity", "hospital"): "hospital", ("amenity", "place_of_worship"): "church", ("amenity", "marketplace"): "market", ("amenity", "bus_station"): "station", ("aeroway", "terminal"): "station",
+            ("public_transport", "station"): "station", ("railway", "station"): "station", ("leisure", "park"): "park", ("leisure", "garden"): "park", ("tourism", "museum"): "park", ("tourism", "zoo"): "park",
+            ("amenity", "fuel"): "gas", ("amenity", "fast_food"): "food", ("amenity", "restaurant"): "food", ("amenity", "cafe"): "food", ("amenity", "food_court"): "food"}
+    wet = osmium.filter.TagFilter(("natural", "water"), ("waterway", "riverbank"), ("aeroway", "aerodrome"), *building, *sort)
     for a in osmium.FileProcessor(path).with_areas(wet).with_filter(osmium.filter.EntityFilter(osmium.osm.AREA)).with_filter(wet):
         try:
             shape = shapely.wkb.loads(wkb.create_multipolygon(a), hex=True)
         except RuntimeError:
             continue
+        ground = next((kind for (k, v), kind in sort.items() if a.tags.get(k) == v), None)
+        if ground:
+            grounds.append((ground, make_valid(shape)))
         if a.tags.get("natural") == "water" or a.tags.get("waterway") == "riverbank":
             if shape.area > 1.2e-6:  # about 15,000 square metres
                 lakes.append(make_valid(shape.simplify(0.00004)))
-        elif a.tags.get("name"):
+        elif a.tags.get("name") and any(a.tags.get(k) == v for k, v in [*building, ("aeroway", "aerodrome")]):
             p = shape.representative_point()
             if inside(p.x, p.y):
                 name = " ".join(a.tags["name"].split())
@@ -237,7 +247,7 @@ def read(path, area):
                     sites.append((name, make_valid(shape)))
                 if a.tags.get("shop") == "mall" or a.tags.get("aeroway") or a.tags.get("amenity") in ("university", "hospital", "bus_station"):
                     places.append((2, name, round(p.y, 4), round(p.x, 4)))
-    return roads, toilets, places, coast, lakes, sites
+    return roads, toilets, places, coast, lakes, sites, grounds, pumps
 
 
 def seas(coast, lakes, cells):
@@ -259,10 +269,31 @@ def seas(coast, lakes, cells):
     return water, MultiPolygon(polygons(big))
 
 
+KINDS = [(kind, re.compile(rf"\b({words})\b", re.I)) for kind, words in {
+    "station": r"[lm]rt(-?\d)?|station|terminal|airport|pitx|pier|port|pnr",
+    "gas": r"gas station|gasoline|petron|shell|caltex|sea ?oil|uni ?oil|clean ?fuel|phoenix|jetti|flying v|ptt|metro oil",
+    "mall": r"mall|sm|robinsons?|gaisano|shopping|shoppers|supermarket|hypermarket|puregold|savemore|department store|glorietta|greenbelt|landmark|trinoma|gateway",
+    "market": r"market|palengke|divisoria|talipapa",
+    "hospital": r"hospital|medical|clinic|health center|infirmary",
+    "school": r"university|college|school|institute|academy|campus",
+    "church": r"church|cathedral|chapel|basilica|shrine|parish|mosque|masjid|temple",
+    "food": r"jollibee|mcdonald'?s?|kfc|chowking|mang inasal|greenwich|burger king|starbucks|restaurant|cafe|coffee|food court|foodcourt|eatery|grill|bakery|pizza",
+    "park": r"park|plaza|garden|beach|circle|zoo|falls|playground|luneta|museum|resort|viewpoint|view deck|baywalk",
+}.items()]
+
+
+def kind_of(name, inside, near_fuel):
+    """What sort of place it is: by its name, then by the place around it on the map. None when unknown."""
+    for kind, words in KINDS:
+        if not name.startswith("Restroom ") and words.search(name):
+            return kind
+    return inside or ("gas" if near_fuel else None)
+
+
 FUEL = re.compile(r"petron|shell|caltex|sea ?oil|uni ?oil|clean ?fuel|phoenix|jetti|flying v|ptt|uno|total|metro oil", re.I)
 
 
-def name_restrooms(toilets, roads, places, seeds, sites=(), known=None):
+def name_restrooms(toilets, roads, places, seeds, sites=(), known=None, grounds=(), pumps=()):
     """Most toilets have no name on the map, so they get the street or place next to them."""
     streets, towns = defaultdict(list), defaultdict(list)
     size = 500  # 0.005 degrees
@@ -283,6 +314,17 @@ def name_restrooms(toilets, roads, places, seeds, sites=(), known=None):
         """The mall, church, school or park that the restroom is in. The smallest one wins."""
         p = Point(r["lon"], r["lat"])
         return min(((sites[i][1].area, sites[i][0]) for i in tree.query(p, predicate="intersects")), default=(0, ""))[1] if len(sites) else ""
+
+    ground_tree, pump_grid = STRtree([s for _, s in grounds]), defaultdict(list)
+    for lon, lat in pumps:
+        pump_grid[int(lon * 1000), int(lat * 1000)].append((lon, lat))
+
+    def sort_of(r):
+        p = Point(r["lon"], r["lat"])
+        ground = min(((grounds[i][1].area, grounds[i][0]) for i in ground_tree.query(p, predicate="intersects")), default=(0, None))[1] if len(grounds) else None
+        gx, gy = int(r["lon"] * 1000), int(r["lat"] * 1000)
+        fuel = any(meters(q, (r["lon"], r["lat"])) < 45 for dx in (-1, 0, 1) for dy in (-1, 0, 1) for q in pump_grid.get((gx + dx, gy + dy), ()))
+        return kind_of(r["name"], ground, fuel)
 
     def street(r):
         x, y = r["lon"] * 1e5, r["lat"] * 1e5
@@ -342,6 +384,9 @@ def name_restrooms(toilets, roads, places, seeds, sites=(), known=None):
             full = f"{base} ({n})"
         used[full] = town
         r["name"] = full
+        kind = sort_of(r)
+        if kind:
+            r["kind"] = kind
         grid[gx, gy].append(r)
         out.append(r)
     return out
@@ -374,17 +419,17 @@ def main():
     p.add_argument("--out", default=OUT)
     a = p.parse_args()
     date = (osmium.io.Reader(a.pbf, osmium.osm.NOTHING).header().get("osmosis_replication_timestamp") or "")[:10]
-    roads, toilets, places, coast, lakes, sites = read(a.pbf, tuple(map(float, a.box.split(","))))
+    roads, toilets, places, coast, lakes, sites, grounds, pumps = read(a.pbf, tuple(map(float, a.box.split(","))))
     if not roads:
         sys.exit("No streets in that file. Nothing was changed.")
     water, land = seas(coast, lakes, roads)
     with open(os.path.join(ROOT, "data", "seeds.json"), encoding="utf8") as f:
-        seeds = [{**s, "name": re.sub(r" CR\b", "", s["name"], count=1)} for s in json.load(f)]
+        seeds = [{**s, "name": re.sub(r" CR\b", "", s["name"], count=1), "amenities": ["aircon" if x == "air-conditioned" else x for x in s["amenities"]]} for s in json.load(f)]
     os.makedirs(a.out, exist_ok=True)
     cells = write_cells(roads, water, date, a.out)
     with open(os.path.join(ROOT, "data", "names.json"), encoding="utf8") as f:
         known = json.load(f)
-    crs = name_restrooms(toilets, roads, places, seeds, sites, known)
+    crs = name_restrooms(toilets, roads, places, seeds, sites, known, grounds, pumps)
     write_rows("restrooms.json", crs, a.out)
     rows = name_places(places)
     write_rows("places.json", rows, a.out)

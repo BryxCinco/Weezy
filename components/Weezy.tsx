@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { MapLabel, MapView } from "@/components/map/StreetMap";
-import { Icon, type IconName } from "@/components/ui";
+import { Chip, Icon, type IconName } from "@/components/ui";
 import { Add, NeedsForm, Received, Saved } from "@/components/views/Lists";
 import { Ask, NEW_TALK, type Talk } from "@/components/views/Ask";
 import { Find } from "@/components/views/Find";
@@ -15,7 +15,7 @@ import { mapsLink, WalkTo } from "@/components/views/Walk";
 import { useWalk } from "@/hooks/use-walk";
 import { useWeezy, type Spot } from "@/hooks/use-weezy";
 import { along, meters, minutesFor, pointAt } from "@/lib/geo";
-import { isHidden, match } from "@/lib/restrooms";
+import { isHidden, KINDS, match, NEED_KEYS } from "@/lib/restrooms";
 import { steps } from "@/lib/roads";
 import { unpack } from "@/lib/share";
 import { MAX_TRIP, planTrip } from "@/lib/trip";
@@ -101,12 +101,14 @@ export function Weezy() {
   const listed = found.within.length ? found.within.slice(0, 12) : found.beyond.slice(0, 5);
   const active = listed.find((r) => r.cr.id === picked) ?? listed[0] ?? null;
   const pins = useMemo(() => all.filter((c) => !isHidden(checks[c.id]) && match(c, needs, checks[c.id]) !== "no" && (needs.unknown || match(c, needs, checks[c.id]) === "yes")), [all, checks, needs]);
+  // With a filter on, places where nobody has confirmed it are drawn small
+  const unsure = useMemo(() => new Set(NEED_KEYS.some((k) => needs[k]) ? pins.filter((c) => match(c, needs, checks[c.id]) === "maybe").map((c) => c.id) : []), [pins, needs, checks]);
   const lastTurn = talk.turns[talk.turns.length - 1];
 
   // What the map shows for the screen that is open
   const mapView = useMemo<MapView>(() => {
     const me = spot.live ? spot : from;
-    const v: MapView = { start: me, accuracy: spot.live ? spot.accuracy ?? 0 : 0, live: spot.live, pins, strong: [], labels: EMPTY, route: null, gap: null, end: null, camera: "", fit: NOWHERE, follow: false, picking: false };
+    const v: MapView = { start: me, accuracy: spot.live ? spot.accuracy ?? 0 : 0, live: spot.live, pins, unsure, strong: [], labels: EMPTY, route: null, gap: null, end: null, camera: "", fit: NOWHERE, follow: false, picking: false };
     const target = (goal: LatLon & { id?: string }, origin: LatLon, text: (m: number) => string, key: string): MapView => {
       const r = (origin === from ? reach : reachFrom(origin)).to(goal);
       return { ...v, start: origin === from ? me : origin, accuracy: origin === from ? v.accuracy : 0, live: origin === from && v.live, strong: goal.id ? [goal.id] : [], labels: r ? [{ lat: goal.lat, lon: goal.lon, text: text(r.meters) }] : EMPTY, route: r?.path ?? null, end: goal, camera: key, fit: r ? r.path : [goal] };
@@ -131,7 +133,7 @@ export function Weezy() {
     if (active && view !== "trip") return { ...target(active.cr, from, min, `find${here},${active.cr.id}`), strong: [active.cr.id, ...listed.map((r) => r.cr.id)] };
     return { ...v, camera: `spot${here}${ready}`, fit: [from] };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, cr, from, spot, pins, world, nav.walk, nav.arrived, plan, tripTo, tripFrom, start, lastTurn, shared, active?.cr.id, pointing, settings.pace, reach, reachFrom, walkStart]);
+  }, [view, cr, from, spot, pins, unsure, world, nav.walk, nav.arrived, plan, tripTo, tripFrom, start, lastTurn, shared, active?.cr.id, pointing, settings.pace, reach, reachFrom, walkStart]);
 
   const pick = useCallback((to: string) => {
     if (view === "map" && listed.some((r) => r.cr.id === to)) setPicked(to);
@@ -156,8 +158,14 @@ export function Weezy() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className={`${mapHeight} relative shrink-0 md:order-2 md:h-auto md:flex-1 md:shrink ${page ? "md:hidden" : ""}`}>
+        <div className={`${mapHeight} ${view === "map" && !pointing ? "with-chips" : ""} relative shrink-0 md:order-2 md:h-auto md:flex-1 md:shrink ${page ? "md:hidden" : ""}`}>
           <StreetMap view={mapView} world={world} dark={dark} online={online && (settings.onlineMap || w.hasStreets(from) === null) && !process.env.NEXT_PUBLIC_PREVIEW} onPick={pick} onCenter={setCenter} onView={w.seeView} country={w.country} />
+          {view === "map" && !pointing && (
+            <div role="group" aria-label="Kind of place" className="absolute inset-x-0 top-0 z-[1000] flex gap-1.5 overflow-x-auto p-2.5 [scrollbar-width:none]">
+              <Chip onMap on={!needs.kinds?.length} label="All" onClick={() => w.setNeeds((o) => ({ ...o, kinds: [] }))} />
+              {KINDS.map(({ kind, label }) => { const on = !!needs.kinds?.includes(kind); return <Chip key={kind} onMap on={on} icon={kind} label={label} onClick={() => w.setNeeds((o) => ({ ...o, kinds: on ? o.kinds.filter((k) => k !== kind) : [...(o.kinds ?? []), kind] }))} />; })}
+            </div>
+          )}
           {pointing && (
             <div className="absolute inset-x-4 bottom-8 z-[1000] flex gap-2">
               <button type="button" className="btn flex-1 bg-salmon font-bold text-onsalmon" onClick={() => { if (center) { const s: Spot = { ...center, name: w.nameOf(center), live: false }; w.setSpot(s); } setPointing(false); }}>I am here</button>

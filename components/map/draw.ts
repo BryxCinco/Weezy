@@ -180,7 +180,7 @@ const GLYPH = "M6.5 3.5h5v8h-5zM5 12.5h14c0 3.6-2.2 5.7-5.5 6.1v2.9h-5v-3.7C6.2 
 export interface Drawn { id: string; x: number; y: number; r: number }
 
 /** Restroom pins. Where there is no room for a full pin, a small dot is drawn. */
-export function drawPins(f: Frame, pins: Restroom[], strong: Set<string>, c: Palette): Drawn[] {
+export function drawPins(f: Frame, pins: Restroom[], strong: Set<string>, unsure: Set<string>, c: Palette): Drawn[] {
   const { ctx, width, height, zoom, origin } = f;
   const size = 256 * 2 ** zoom;
   const glyph = new Path2D(GLYPH);
@@ -192,7 +192,7 @@ export function drawPins(f: Frame, pins: Restroom[], strong: Set<string>, c: Pal
   for (const p of order) {
     const x = wx(p.lon) * size - origin.x, y = wy(p.lat) * size - origin.y;
     if (x < -20 || y < -20 || x > width + 20 || y > height + 20) continue;
-    if (full && !placed.some((q) => Math.hypot(q.x - x, q.y - y) < 23)) placed.push({ id: p.id, x, y, r: full });
+    if (full && (!unsure.has(p.id) || strong.has(p.id)) && !placed.some((q) => Math.hypot(q.x - x, q.y - y) < 23)) placed.push({ id: p.id, x, y, r: full });
     else if (!apart || !dots.some((q) => Math.abs(q.x - x) + Math.abs(q.y - y) < apart)) dots.push({ id: p.id, x, y, r: zoom < 12 ? 3 : 4.5 });
   }
   for (const d of [...dots, ...placed.reverse()]) {

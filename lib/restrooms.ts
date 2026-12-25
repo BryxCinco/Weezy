@@ -1,21 +1,31 @@
 import { meters, minutesFor } from "./geo.ts";
-import type { Check, LatLon, NeedKey, Needs, Restroom, Settings } from "./types";
+import type { Check, Kind, LatLon, NeedKey, Needs, Restroom, Settings } from "./types";
 
-export const NEED_KEYS: NeedKey[] = ["free", "bidet", "tissue", "soap", "wheelchair", "baby"];
+export const NEED_KEYS: NeedKey[] = ["free", "bidet", "tissue", "soap", "baby", "aircon", "open24", "wheelchair"];
 export const NEED_LABEL: Record<NeedKey, string> = {
-  free: "Free to use", bidet: "Bidet", tissue: "Tissue", soap: "Soap", wheelchair: "Wheelchair access", baby: "Baby changing",
+  free: "Free to use", bidet: "Bidet", tissue: "Tissue", soap: "Soap", wheelchair: "Wheelchair access", baby: "Baby changing", aircon: "Air-conditioned", open24: "Open 24 hours",
 };
-export const NO_NEEDS: Needs = { free: false, bidet: false, tissue: false, soap: false, wheelchair: false, baby: false, unknown: true };
+/** Short words for the filter buttons */
+export const NEED_SHORT: Record<NeedKey, string> = { free: "Free", bidet: "Bidet", tissue: "Tissue", soap: "Soap", aircon: "Aircon", open24: "24 hours", wheelchair: "Wheelchair", baby: "Baby" };
+export const KINDS: { kind: Kind; label: string }[] = [
+  { kind: "gas", label: "Gas station" }, { kind: "mall", label: "Mall" }, { kind: "food", label: "Food" }, { kind: "station", label: "Station" }, { kind: "park", label: "Park" },
+  { kind: "market", label: "Market" }, { kind: "church", label: "Church" }, { kind: "school", label: "School" }, { kind: "hospital", label: "Hospital" }, { kind: "other", label: "Other" },
+];
+export const kindOf = (cr: Restroom): Kind => cr.kind ?? "other";
+export const NO_NEEDS: Needs = { free: false, bidet: false, tissue: false, soap: false, wheelchair: false, baby: false, aircon: false, open24: false, kinds: [], unknown: true };
 
 /** true = yes, false = no, null = nobody has said. What the person saw beats the list. */
 export function fact(cr: Restroom, key: NeedKey, check?: Check): boolean | null {
   const own = check?.[key];
   if (own !== undefined) return own;
   if (key === "free") return cr.fee === "unknown" ? null : cr.fee === "free";
+  if (key === "open24") return cr.open24 ? true : null;
   return cr.amenities.includes(key) ? true : null;
 }
 /** yes = everything is confirmed, maybe = something is unknown, no = something is missing. */
 export function match(cr: Restroom, needs: Needs, check?: Check): "yes" | "maybe" | "no" {
+  // Needs saved by an older version have no kinds
+  if (needs.kinds?.length && !needs.kinds.includes(kindOf(cr))) return "no";
   const facts = NEED_KEYS.filter((k) => needs[k]).map((k) => fact(cr, k, check));
   return facts.includes(false) ? "no" : facts.includes(null) ? "maybe" : "yes";
 }
@@ -61,7 +71,9 @@ export function find(all: Restroom[], from: LatLon, walk: (cr: Restroom) => numb
   }
   const near = found.sort((a, b) => a.meters - b.meters);
   const within = near.filter((r) => r.minutes <= o.hold);
-  if (o.hold > 2) within.sort((a, b) => a.minutes - worth(a, o.checks[a.cr.id]) - (b.minutes - worth(b, o.checks[b.cr.id])));
+  // With a filter on, the sure ones come first and the unconfirmed ones after them
+  const asked = NEED_KEYS.some((k) => o.needs[k]);
+  if (o.hold > 2) within.sort((a, b) => (asked ? Number(b.fit === "yes") - Number(a.fit === "yes") : 0) || a.minutes - worth(a, o.checks[a.cr.id]) - (b.minutes - worth(b, o.checks[b.cr.id])));
   return { within, beyond: near.filter((r) => r.minutes > o.hold) };
 }
 
@@ -77,7 +89,7 @@ export function feeText(cr: Restroom, check?: Check): string {
 /** One short line about a place, unknown things left out. */
 export function describe(cr: Restroom, check?: Check): string {
   const parts = [feeText(cr, check)];
-  for (const k of ["bidet", "tissue", "soap", "wheelchair", "baby"] as const) if (fact(cr, k, check)) parts.push(NEED_LABEL[k].toLowerCase());
+  for (const k of ["bidet", "tissue", "soap", "aircon", "wheelchair", "baby", "open24"] as const) if (fact(cr, k, check)) parts.push(NEED_LABEL[k].toLowerCase());
   if (cr.urinal) parts.push("urinals only");
   else if (cr.only) parts.push(`${cr.only} only`);
   if (cr.customers) parts.push("for customers");

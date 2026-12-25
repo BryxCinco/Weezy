@@ -18,6 +18,8 @@ export interface MapView {
   /** How far off the position can be, in meters. Drawn as a circle. */
   accuracy: number;
   pins: Restroom[];
+  /** Drawn small: they may not have what was asked for */
+  unsure: Set<string>;
   strong: string[];
   labels: MapLabel[];
   route: LatLon[] | null;
@@ -97,13 +99,13 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
     const set = new Set(strong.split(","));
     const colors = dark ? COLORS.dark : COLORS.light;
     const draw = (f: Parameters<typeof drawPins>[0]) => {
-      drawn.current = drawPins(f, view.pins, set, colors);
+      drawn.current = drawPins(f, view.pins, set, view.unsure, colors);
       // Many dots together would cover the names, so the names are written again on top
       if (f.zoom < 12.5) drawPlaces(f, country.places, [], colors);
     };
     if (pins.current) pins.current.setDraw(draw);
     else pins.current = new CanvasLayer(draw, "dots").addTo(m);
-  }, [view.pins, strong, dark, country]);
+  }, [view.pins, view.unsure, strong, dark, country]);
 
   useEffect(() => {
     const m = map.current;
@@ -141,7 +143,7 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
     const go = () => {
       m.invalidateSize({ pan: false });
       if (fit.length === 1) m.setView(at(fit[0]), Math.max(m.getZoom(), 16), { animate: false });
-      else m.fitBounds(L.latLngBounds(fit.map(at)), { paddingTopLeft: [40, 64], paddingBottomRight: [48, 40], maxZoom: 17, animate: false });
+      else m.fitBounds(L.latLngBounds(fit.map(at)), { paddingTopLeft: [40, 104], paddingBottomRight: [48, 40], maxZoom: 17, animate: false });
     };
     if (m.getContainer().clientWidth && m.getContainer().clientHeight) { aim.current = null; go(); } else aim.current = go;
     // Only when the camera key changes, so the person can look around freely
