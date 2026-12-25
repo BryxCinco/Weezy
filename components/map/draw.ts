@@ -92,14 +92,14 @@ export function drawStreets(f: Frame, world: World | null, country: Country, c: 
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = c.land;
   country.land.forEach(paint);
-  for (const s of world?.squares ?? []) {
-    const [a, b, d, e] = [px(s.edge[0]), py(s.edge[1]), px(s.edge[2]), py(s.edge[3])];
-    if (a > width || d < 0 || b > height || e < 0) continue;
-    ctx.fillStyle = c.land;
-    ctx.fillRect(a - 0.5, b - 0.5, d - a + 1, e - b + 1);
-    ctx.fillStyle = c.water;
-    s.water.forEach(paint);
-  }
+  // From far away the island outlines are enough. Closer, all the land goes first and then all the
+  // water with a thin edge, or the borders between squares would show as lines.
+  const near = zoom < 9 ? [] : (world?.squares ?? []).map((s) => ({ s, a: px(s.edge[0]), b: py(s.edge[1]), d: px(s.edge[2]), e: py(s.edge[3]) })).filter((q) => q.a <= width && q.d >= 0 && q.b <= height && q.e >= 0);
+  ctx.fillStyle = c.land;
+  for (const q of near) ctx.fillRect(q.a - 0.5, q.b - 0.5, q.d - q.a + 1, q.e - q.b + 1);
+  ctx.fillStyle = ctx.strokeStyle = c.water;
+  ctx.lineWidth = 1.5;
+  for (const q of near) q.s.water.forEach((poly) => { paint(poly); ctx.stroke(); });
   const taken: Box[] = [];
   const names = () => drawPlaces(f, country.places, taken, c);
   if (!world || zoom < 9) { names(); return; }

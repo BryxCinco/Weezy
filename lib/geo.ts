@@ -57,3 +57,10 @@ export function pointAt(path: LatLon[], distance: number): LatLon {
   }
   return path[path.length - 1];
 }
+
+export interface Fix extends LatLon { /** Meters */ accuracy: number; at: number }
+/**
+ * Should a new position replace the last one? Yes when it is about as exact or better.
+ * A much rougher one (GPS dropping to Wi-Fi) only counts after 30 seconds without a good one.
+ */
+export const betterFix = (last: Fix, next: Fix): boolean => next.accuracy <= Math.max(last.accuracy * 1.5, 30) || next.at - last.at > 30_000;

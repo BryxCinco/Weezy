@@ -6,13 +6,21 @@ import type { Locating, Store } from "@/hooks/use-weezy";
 
 export const HOLDS = [2, 5, 10, 15, 60].map((value) => ({ value, label: value === 60 ? "Any" : `${value} min` }));
 const PROBLEM: Partial<Record<Locating, string>> = {
-  denied: process.env.NEXT_PUBLIC_PREVIEW ? "This preview link is not allowed to read your location. It works on the published website. For now, type where you are." : "Location is blocked for this site. Allow it in your browser settings, or type where you are.",
+  denied: process.env.NEXT_PUBLIC_PREVIEW ? "This preview link cannot read your location. The published website can. For now, type where you are." : "Location is blocked for this site. Allow it in your browser settings, or type where you are.",
   failed: "Your location could not be found. Type where you are instead.",
   outside: "You are outside the Philippines. Type a place to look around.",
 };
 
+/** Says how exact the position is, so nobody trusts a rough one. */
+function Exact({ w, onMap }: { w: Store; onMap: () => void }) {
+  const { live, accuracy = 0 } = w.spot;
+  if (!live) return null;
+  if (accuracy <= 100) return <p className="-mt-2 text-[15px] text-soft">Accurate to about {Math.max(5, Math.round(accuracy))} m. It follows you as you move.</p>;
+  return <p role="alert" className="rounded-xl bg-pale px-4 py-3 text-[15px]">Your device only knows this to about {showMeters(accuracy)}. Computers have no GPS, so a phone is more exact. <button type="button" className="link" onClick={onMap}>Point to where you are</button></p>;
+}
+
 export function LocateProblem({ state }: { state: Locating }) {
-  if (state === "asking") return <p role="status" className="text-[15px] text-soft">Finding you...</p>;
+  if (state === "asking") return <p role="status" className="text-[15px] text-soft">Finding you. Allow location if your browser asks.</p>;
   return PROBLEM[state] ? <p role="alert" className="rounded-xl bg-pale px-4 py-3 text-[15px]">{PROBLEM[state]}</p> : null;
 }
 
@@ -32,8 +40,9 @@ export function Find({ w, hold, setHold, found, picked, setPicked, go, walkTo, o
       <button type="button" onClick={() => go("ask")} className="flex h-14 w-full items-center gap-3 rounded-2xl bg-pale px-4 text-left text-soft">
         <span className="text-ink"><Icon name="ask" /></span><span className="flex-1 text-[17px]">Ask Weezy for a restroom</span>
       </button>
-      <PlacePicker w={w} label="Starting from" value={w.spot.name} onPick={(p) => { w.setLocating("idle"); w.setSpot({ ...p, live: false }); }} onLocate={() => w.locate()} onMap={onMap} />
+      <PlacePicker w={w} label="Starting from" value={w.spot.name} onPick={(p) => { w.setSpot({ ...p, live: false }); }} onLocate={() => w.locate()} onMap={onMap} />
       <LocateProblem state={w.locating} />
+      <Exact w={w} onMap={onMap} />
       <div>
         <div className="mb-1.5 text-sm font-semibold">How long can you hold it?</div>
         <Choice label="How long can you hold it?" options={HOLDS} value={hold} onChange={setHold} />

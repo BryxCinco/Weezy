@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isMapped, joinRoads, keysAround, type AreaIndex } from "../lib/areas.ts";
 import { answer, holdOf, locate, merge, needsOf, read } from "../lib/ask.ts";
-import { bearing, inPhilippines, meters, minutesFor, toLatLon, toXY } from "../lib/geo.ts";
+import { bearing, betterFix, inPhilippines, meters, minutesFor, toLatLon, toXY } from "../lib/geo.ts";
 import { PLACES } from "../lib/places.ts";
 import { fact, find, isHidden, NO_NEEDS } from "../lib/restrooms.ts";
 import { decodeRoads, LocalStreets, sayStep, searchStreets, steps, type Roads } from "../lib/roads.ts";
@@ -158,4 +158,12 @@ test("ask: cities by their short name", () => {
   assert.equal(locate("sm seaside", malls.slice(0, 1), [], () => []), null);
   assert.equal(locate("mati", list, [], () => [])!.name, "City of Mati");
   assert.equal(locate("san juan la union", list, [], () => [])!.name, "San Juan, La Union");
+});
+
+test("a rough position does not replace an exact one", () => {
+  const good = { lat: 14.6, lon: 120.98, accuracy: 12, at: 0 };
+  assert.equal(betterFix({ ...good, accuracy: 2000 }, { ...good, at: 1000 }), true);
+  assert.equal(betterFix(good, { ...good, accuracy: 25, at: 1000 }), true);
+  assert.equal(betterFix(good, { ...good, accuracy: 1500, at: 1000 }), false);
+  assert.equal(betterFix(good, { ...good, accuracy: 1500, at: 40_000 }), true);
 });

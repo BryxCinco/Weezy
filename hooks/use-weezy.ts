@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prepare, prepareCountry, type Country, type World } from "@/components/map/draw";
 import { boxOf, isMapped, joinRoads, keysAround, keysIn, type Area, type AreaIndex, type Bounds, type Ring } from "@/lib/areas";
-import { inPhilippines, meters } from "@/lib/geo";
+import { betterFix, inPhilippines, meters, type Fix } from "@/lib/geo";
 import { PLACES } from "@/lib/places";
 import { find, NO_NEEDS, type Result } from "@/lib/restrooms";
 import { decodeRoads, LocalStreets, searchStreets, streetAt, type Reach, type Roads } from "@/lib/roads";
 import type { Check, LatLon, Needs, Place, Restroom, RoadFile, SavedTrip, Settings } from "@/lib/types";
 import { useStored } from "./use-stored";
 
-export interface Spot extends Place { live: boolean }
+export interface Spot extends Place { live: boolean; /** The real position is within this many meters */ accuracy?: number; /** Changes when the map should move to the person */ jump?: number }
 export const FIRST_SPOT: Spot = { name: "Recto, Quiapo", lat: 14.60342, lon: 120.98231, live: false };
 export const DEFAULTS: Settings = { pace: "normal", directions: "weezy", look: "auto", buzz: true, voice: false, onlineMap: false };
 export type Locating = "idle" | "asking" | "denied" | "failed" | "outside";
@@ -20,6 +20,17 @@ const json = async <T,>(name: string): Promise<T> => {
   const res = await fetch(`${base()}${name}.json`);
   if (!res.ok) throw new Error(name);
   return (await res.json()) as T;
+};
+interface Square { roads: RoadFile; water: Ring[][] }
+/** The preview link can hold few files, so there the squares come in bundles. */
+const bundles = new Map<number, Promise<Record<string, Square>>>();
+let where: Promise<Record<string, number>> | null = null;
+const square = async (k: string): Promise<Square> => {
+  if (!process.env.NEXT_PUBLIC_PREVIEW) return json<Square>(`cells/${k}`);
+  const n = (await (where ??= json<Record<string, number>>("bundles")))[k];
+  if (!bundles.has(n)) bundles.set(n, json<Record<string, Square>>(`bundles/${n}`));
+  const all = await bundles.get(n)!.finally(() => bundles.delete(n));
+  return all[k];
 };
 const NO_COUNTRY: Country = { land: [], places: [] };
 /** Streets this far around a spot are enough for every walk Weezy suggests. */
@@ -35,7 +46,8 @@ export function useWeezy() {
   const [loading, setLoading] = useState(0);
   const [listed, setListed] = useState<Restroom[]>([]);
   const [broken, setBroken] = useState(false);
-  const [spot, setSpot] = useState<Spot>(FIRST_SPOT);
+  const [spot, putSpot] = useState<Spot>(FIRST_SPOT);
+  const jumps = useRef(0);
   const [locating, setLocating] = useState<Locating>("idle");
   const [settings, setSettings, ready] = useStored<Settings>("settings", DEFAULTS);
   const [needs, setNeeds] = useStored<Needs>("needs", NO_NEEDS);
@@ -70,7 +82,7 @@ export function useWeezy() {
       await Promise.all(missing.map((k) => {
         const running = waiting.current.get(k);
         if (running) return running;
-        const job = json<{ roads: RoadFile; water: Ring[][] }>(`cells/${k}`).then((f) => { areas.current.set(k, { roads: decodeRoads(f.roads), water: f.water }); }).finally(() => waiting.current.delete(k));
+        const job = square(k).then((f) => { areas.current.set(k, { roads: decodeRoads(f.roads), water: f.water }); }).finally(() => waiting.current.delete(k));
         waiting.current.set(k, job);
         return job;
       }));
@@ -114,24 +126,42 @@ export function useWeezy() {
     return find(all, p, (cr) => r.to(cr)?.meters ?? null, { hold, needs: want, pace: settings.pace, checks });
   }, [all, from, reach, reachFrom, settings.pace, checks]);
 
-  const locate = useCallback((quiet = false) => {
-    if (!("geolocation" in navigator)) { setLocating("failed"); return; }
-    if (!quiet) setLocating("asking");
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        const p = { lat: coords.latitude, lon: coords.longitude };
-        if (!inPhilippines(p)) { setLocating("outside"); return; }
-        setLocating("idle");
-        setSpot({ ...p, name: "My location", live: true });
-      },
-      (e) => { if (!quiet) setLocating(e.code === e.PERMISSION_DENIED ? "denied" : "failed"); },
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 20_000 },
-    );
-  }, []);
-  // Someone who already allowed it does not have to press the button again
+  /** Follows the person until they choose another starting point. Each new number starts over. */
+  const [watching, setWatching] = useState(0);
+  const locate = useCallback(() => { setLocating("asking"); setWatching((n) => Math.abs(n) + 1); }, []);
+  /** A place chosen by hand always wins over the location. */
+  const setSpot = useCallback((s: Spot) => { setWatching((n) => -Math.abs(n)); setLocating("idle"); putSpot(s); }, []);
   useEffect(() => {
-    navigator.permissions?.query({ name: "geolocation" }).then((p) => { if (p.state === "granted") locate(true); }).catch(() => undefined);
-  }, [locate]);
+    if (watching <= 0) return;
+    if (!("geolocation" in navigator)) { setLocating("failed"); return; }
+    let id = 0;
+    let last: Fix | null = null;
+    let anchor: LatLon | null = null;
+    let precise = true;
+    const listen = () => {
+      id = navigator.geolocation.watchPosition(
+        ({ coords, timestamp }) => {
+          const next: Fix = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy, at: timestamp };
+          if (!inPhilippines(next)) { if (!last) setLocating("outside"); return; }
+          if (last && !betterFix(last, next)) return;
+          last = next;
+          // The map only jumps for the first position and for big corrections, not for every step
+          if (!anchor || meters(anchor, next) > 150) { anchor = next; jumps.current++; }
+          setLocating("idle");
+          putSpot({ lat: next.lat, lon: next.lon, accuracy: next.accuracy, name: "My location", live: true, jump: jumps.current });
+        },
+        (e) => {
+          if (e.code === e.PERMISSION_DENIED) { navigator.geolocation.clearWatch(id); setLocating("denied"); return; }
+          if (last) return;
+          // Some laptops only answer when they are not asked for GPS
+          if (precise) { precise = false; navigator.geolocation.clearWatch(id); listen(); } else setLocating("failed");
+        },
+        { enableHighAccuracy: precise, timeout: 15_000, maximumAge: precise ? 0 : 60_000 },
+      );
+    };
+    listen();
+    return () => navigator.geolocation.clearWatch(id);
+  }, [watching]);
 
   const streets = useCallback((q: string, limit?: number) => (roads ? searchStreets(roads, q, limit) : []), [roads]);
   const nameOf = useCallback((p: LatLon) => (roads && streetAt(roads, p, 200)) || "Chosen spot", [roads]);

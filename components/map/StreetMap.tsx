@@ -15,6 +15,8 @@ export interface MapLabel extends LatLon { text: string; kind?: "gap" }
 export interface MapView {
   start: LatLon | null;
   live: boolean;
+  /** How far off the position can be, in meters. Drawn as a circle. */
+  accuracy: number;
   pins: Restroom[];
   strong: string[];
   labels: MapLabel[];
@@ -117,14 +119,15 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
     return () => { group.remove(); };
   }, [view.route, view.gap, view.end, view.labels, dark]);
 
-  const { start, live } = view;
+  const { start, live, accuracy } = view;
   useEffect(() => {
     const m = map.current;
     if (!m || !start) return;
     const icon = L.divIcon({ className: live ? "me" : "me chosen", iconSize: [24, 24] });
     const dot = L.marker(at(start), { icon, interactive: false, keyboard: false, zIndexOffset: 400, alt: live ? "You are here" : "Starting point" }).addTo(m);
-    return () => { dot.remove(); };
-  }, [start, live]);
+    const ring = live && accuracy > 15 ? L.circle(at(start), { pane: "lines", radius: accuracy, color: "#2f6fde", weight: 1.5, opacity: 0.5, fillColor: "#2f6fde", fillOpacity: accuracy > 300 ? 0.05 : 0.12, interactive: false }).addTo(m) : null;
+    return () => { dot.remove(); ring?.remove(); };
+  }, [start, live, accuracy]);
 
   useEffect(() => {
     const m = map.current;

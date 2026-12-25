@@ -66,6 +66,9 @@ export function Weezy() {
     try { if (!localStorage.getItem("weezy.hello")) setWelcome(true); } catch { setWelcome(true); }
     if (!process.env.NEXT_PUBLIC_PREVIEW && process.env.NODE_ENV === "production") navigator.serviceWorker?.register("/sw.js").catch(() => undefined);
   }, []);
+  // The nearest restroom means nothing without the real position, so Weezy asks for it when it opens
+  const { locate } = w;
+  useEffect(() => { try { if (localStorage.getItem("weezy.hello")) locate(); } catch { /* the welcome screen asks */ } }, [locate]);
   const enter = (locate: boolean) => { setWelcome(false); try { localStorage.setItem("weezy.hello", "1"); } catch { /* shown again next time */ } if (locate) w.locate(); };
 
   const { search, from, needs, world, spot, checks, all, byId, reach, reachFrom, settings } = w;
@@ -102,15 +105,17 @@ export function Weezy() {
 
   // What the map shows for the screen that is open
   const mapView = useMemo<MapView>(() => {
-    const v: MapView = { start: from, live: spot.live, pins, strong: [], labels: EMPTY, route: null, gap: null, end: null, camera: "", fit: NOWHERE, follow: false, picking: false };
+    const me = spot.live ? spot : from;
+    const v: MapView = { start: me, accuracy: spot.live ? spot.accuracy ?? 0 : 0, live: spot.live, pins, strong: [], labels: EMPTY, route: null, gap: null, end: null, camera: "", fit: NOWHERE, follow: false, picking: false };
     const target = (goal: LatLon & { id?: string }, origin: LatLon, text: (m: number) => string, key: string): MapView => {
       const r = (origin === from ? reach : reachFrom(origin)).to(goal);
-      return { ...v, start: origin, strong: goal.id ? [goal.id] : [], labels: r ? [{ lat: goal.lat, lon: goal.lon, text: text(r.meters) }] : EMPTY, route: r?.path ?? null, end: goal, camera: key, fit: r ? r.path : [goal] };
+      return { ...v, start: origin === from ? me : origin, accuracy: origin === from ? v.accuracy : 0, live: origin === from && v.live, strong: goal.id ? [goal.id] : [], labels: r ? [{ lat: goal.lat, lon: goal.lon, text: text(r.meters) }] : EMPTY, route: r?.path ?? null, end: goal, camera: key, fit: r ? r.path : [goal] };
     };
     const min = (m: number) => `${minutesFor(m, settings.pace)} min`;
     const ready = world ? "1" : "0";
-    if (view === "add" || pointing) return { ...v, picking: true, start: pointing ? null : v.start, camera: `pick${ready}`, fit: [from] };
-    if (nav.walk) return { ...v, start: nav.walk.pos, live: true, pins: [nav.walk.cr], strong: [nav.walk.cr.id], route: nav.walk.route.path, end: nav.walk.cr, camera: `nav${nav.walk.key}`, fit: [nav.walk.pos], follow: !nav.arrived };
+    const here = spot.live ? `live${spot.jump}` : `${from.lat},${from.lon}`;
+    if (view === "add" || pointing) return { ...v, picking: true, start: pointing ? null : v.start, accuracy: pointing ? 0 : v.accuracy, camera: `pick${ready}`, fit: [from] };
+    if (nav.walk) return { ...v, start: nav.walk.pos, live: true, accuracy: 0, pins: [nav.walk.cr], strong: [nav.walk.cr.id], route: nav.walk.route.path, end: nav.walk.cr, camera: `nav${nav.walk.key}`, fit: [nav.walk.pos], follow: !nav.arrived };
     if (view === "walk" && cr) return target(cr, walkStart, min, `walk${cr.id}${ready}`);
     if (view === "place" && cr) return target(cr, from, min, `place${cr.id}${ready}`);
     if (view === "trip" && plan && typeof plan !== "string" && tripTo) {
@@ -119,14 +124,14 @@ export function Weezy() {
       const cut = [pointAt(route.path, gap.from), ...route.path.filter((p) => { const a = along(route.path, p).along; return a > gap.from && a < gap.to; }), pointAt(route.path, gap.to)];
       const labels: MapLabel[] = long > 6 ? [{ ...pointAt(route.path, (gap.from + gap.to) / 2), text: `${long} min with none`, kind: "gap" }] : [];
       if (long > 6 && gap.before) labels.push({ lat: gap.before.cr.lat, lon: gap.before.cr.lon, text: "Go here first" });
-      return { ...v, start, live: spot.live && !tripFrom, strong: stops.map((s) => s.cr.id), route: route.path, gap: long > 6 ? cut : null, labels, end: tripTo, camera: `trip${start.name}${tripTo.name}`, fit: route.path };
+      return { ...v, start: tripFrom ?? me, accuracy: tripFrom ? 0 : v.accuracy, live: spot.live && !tripFrom, strong: stops.map((s) => s.cr.id), route: route.path, gap: long > 6 ? cut : null, labels, end: tripTo, camera: `trip${start.name}${tripTo.name}`, fit: route.path };
     }
     if (view === "ask" && lastTurn?.pick) return target(lastTurn.pick.cr, lastTurn.around ?? from, min, `ask${lastTurn.id}`);
     if (view === "get" && shared) return { ...v, pins: shared.restrooms, strong: shared.restrooms.map((r) => r.id), camera: "get", fit: shared.restrooms };
-    if (active && view !== "trip") return { ...target(active.cr, from, min, `find${from.lat},${from.lon},${active.cr.id}`), strong: [active.cr.id, ...listed.map((r) => r.cr.id)] };
-    return { ...v, camera: `spot${from.lat},${from.lon}${ready}`, fit: [from] };
+    if (active && view !== "trip") return { ...target(active.cr, from, min, `find${here},${active.cr.id}`), strong: [active.cr.id, ...listed.map((r) => r.cr.id)] };
+    return { ...v, camera: `spot${here}${ready}`, fit: [from] };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, cr, from, spot.live, pins, world, nav.walk, nav.arrived, plan, tripTo, tripFrom, start, lastTurn, shared, active?.cr.id, pointing, settings.pace, reach, reachFrom, walkStart]);
+  }, [view, cr, from, spot, pins, world, nav.walk, nav.arrived, plan, tripTo, tripFrom, start, lastTurn, shared, active?.cr.id, pointing, settings.pace, reach, reachFrom, walkStart]);
 
   const pick = useCallback((to: string) => {
     if (view === "map" && listed.some((r) => r.cr.id === to)) setPicked(to);
@@ -158,6 +163,9 @@ export function Weezy() {
               <button type="button" className="btn flex-1 bg-salmon font-bold text-onsalmon" onClick={() => { if (center) { const s: Spot = { ...center, name: w.nameOf(center), live: false }; w.setSpot(s); } setPointing(false); }}>I am here</button>
               <button type="button" className="btn border-[1.5px] border-ink bg-paper" onClick={() => setPointing(false)}>Cancel</button>
             </div>
+          )}
+          {!pointing && !nav.walk && (
+            <button type="button" aria-label="Go to my location" onClick={w.locate} className={`absolute bottom-9 right-3 z-[1000] grid h-12 w-12 place-items-center rounded-full border border-line bg-paper md:bottom-6 ${spot.live ? "text-[#2f6fde]" : "text-red"}`}><Icon name="locate" bold /></button>
           )}
           {w.broken && <div role="alert" className="absolute inset-x-4 top-4 z-[1000] rounded-xl bg-paper p-4"><p>This part of the map did not load. Check your internet.</p><button type="button" className="btn mt-2 w-full bg-salmon text-onsalmon" onClick={() => { if (w.index) void ensure([spot]); else w.load(); }}>Try again</button></div>}
         </div>
