@@ -25,7 +25,7 @@ const NO_COUNTRY: Country = { land: [], places: [] };
 /** Streets this far around a spot are enough for every walk Weezy suggests. */
 const AROUND_M = 4500;
 /** Older squares are dropped from memory above this. They stay in the offline copy. */
-const KEEP = 24;
+const KEEP = 48;
 
 /** Everything the screens share: the data, where the person is, and what they saved. */
 export function useWeezy() {
@@ -87,7 +87,7 @@ export function useWeezy() {
     }
   }, [index]);
   const ensure = useCallback((points: LatLon[]) => (index ? loadKeys(keysAround(index, points, AROUND_M)) : Promise.resolve(false)), [index, loadKeys]);
-  const seeView = useCallback((b: Bounds) => { if (index) { const keys = keysIn(index, b); if (keys.length <= 9) void loadKeys(keys); } }, [index, loadKeys]);
+  const seeView = useCallback((b: Bounds) => { if (index) { const keys = keysIn(index, b); if (keys.length <= 24) void loadKeys(keys); } }, [index, loadKeys]);
   /** Are the streets around this spot in memory? Null when Weezy has no street map there. */
   const hasStreets = useCallback((p: LatLon): boolean | null => (!index ? false : !isMapped(index, p) ? null : keysAround(index, [p], AROUND_M).every((k) => areas.current.has(k))), [index]);
   useEffect(() => { void ensure([spot]); }, [ensure, spot]);

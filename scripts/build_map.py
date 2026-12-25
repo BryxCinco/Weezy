@@ -6,7 +6,7 @@ Builds the map of the whole country from one OpenStreetMap file.
     python scripts/build_map.py philippines-latest.osm.pbf
 
 Writes public/data/:
-    cells/<x>-<y>.json   streets and water of one square, 0.2 degrees (about 22 km) wide
+    cells/<x>-<y>.json   streets and water of one square, 0.1 degrees (about 11 km) wide
     index.json           which squares exist and how big they are
     land.json            rough outline of the islands, for the zoomed-out map
     restrooms.json       every public restroom
@@ -20,14 +20,14 @@ from collections import defaultdict
 import osmium
 import shapely.wkb
 from shapely import make_valid
-from shapely.geometry import LineString, MultiPolygon, Polygon, box
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import linemerge, polygonize, unary_union
 from shapely.strtree import STRtree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "public", "data")
-STEP = 0.2                       # size of a square
+STEP = 0.1                       # size of a square
 FIRST = (12_100_000, 1_458_000)  # where the first line starts from, also in lib/roads.ts
 PIECE_M = 300                    # long streets are cut, so an area can be loaded by itself
 
@@ -126,6 +126,10 @@ def cut(points):
 GENERIC = re.compile(r"^(public |male |female |men'?s? |women'?s? )*(cr|c\.r\.|toilets?|restrooms?|comfort rooms?|wash ?rooms?|urinals?|men|women|men/women|\d+f)( rooms?)?$", re.I)
 
 
+# Who looks after a toilet is not a name that helps anyone to find it
+OFFICE = re.compile(r"authority|mmda|miaa|corporation|government|railways|department|barangay|^sm$", re.I)
+
+
 def restroom(kind, number_, lon, lat, t):
     """One OpenStreetMap toilet in the app's form, or None when the public cannot use it."""
     if t.get("access") in ("private", "no", "permit", "residents", "employees") or t.get("airside") == "yes":
@@ -143,7 +147,7 @@ def restroom(kind, number_, lon, lat, t):
     men = t.get("male") in ("yes", "only", "designated") and t.get("female") not in ("yes", "only") and t.get("unisex") != "yes"
     women = t.get("female") in ("yes", "only", "designated") and t.get("male") not in ("yes", "only") and t.get("unisex") != "yes"
     own = t.get("name", "").strip()
-    r = {"id": f"{kind}{number_}", "name": "" if GENERIC.match(own) else own, "place": t.get("addr:housename") or t.get("operator") or "", "area": "",
+    r = {"id": f"{kind}{number_}", "name": "" if GENERIC.match(own) else own, "place": t.get("addr:housename") or ("" if OFFICE.search(t.get("operator", "")) else t.get("operator", "")), "area": "",
          "lat": round(lat, 5), "lon": round(lon, 5), "fee": "unknown" if not fee or fee == "unknown" else "free" if fee == "no" else "paid", "amenities": has}
     if t.get("access") == "customers":
         r["customers"] = True
@@ -163,7 +167,7 @@ def restroom(kind, number_, lon, lat, t):
 def read(path, area):
     west, south, east, north = area
     inside = lambda lon, lat: west <= lon <= east and south <= lat <= north
-    roads, toilets, places, coast, lakes = defaultdict(list), [], [], [], []
+    roads, toilets, places, coast, lakes, sites = defaultdict(list), [], [], [], [], []
 
     print("Streets", flush=True)
     ways = osmium.FileProcessor(path, osmium.osm.NODE | osmium.osm.WAY).with_locations() \
@@ -214,7 +218,9 @@ def read(path, area):
 
     print("Water", flush=True)
     wkb = osmium.geom.WKBFactory()
-    wet = osmium.filter.TagFilter(("natural", "water"), ("waterway", "riverbank"), ("shop", "mall"), ("aeroway", "aerodrome"), ("amenity", "university"))
+    building = [("shop", "mall"), ("amenity", "university"), ("amenity", "college"), ("amenity", "school"), ("amenity", "hospital"), ("amenity", "place_of_worship"),
+                ("amenity", "marketplace"), ("amenity", "bus_station"), ("aeroway", "terminal"), ("leisure", "park"), ("shop", "supermarket"), ("shop", "department_store")]
+    wet = osmium.filter.TagFilter(("natural", "water"), ("waterway", "riverbank"), ("aeroway", "aerodrome"), *building)
     for a in osmium.FileProcessor(path).with_areas(wet).with_filter(osmium.filter.EntityFilter(osmium.osm.AREA)).with_filter(wet):
         try:
             shape = shapely.wkb.loads(wkb.create_multipolygon(a), hex=True)
@@ -226,8 +232,12 @@ def read(path, area):
         elif a.tags.get("name"):
             p = shape.representative_point()
             if inside(p.x, p.y):
-                places.append((2, a.tags["name"].strip(), round(p.y, 4), round(p.x, 4)))
-    return roads, toilets, places, coast, lakes
+                name = " ".join(a.tags["name"].split())
+                if a.tags.get("aeroway") != "aerodrome":
+                    sites.append((name, make_valid(shape)))
+                if a.tags.get("shop") == "mall" or a.tags.get("aeroway") or a.tags.get("amenity") in ("university", "hospital", "bus_station"):
+                    places.append((2, name, round(p.y, 4), round(p.x, 4)))
+    return roads, toilets, places, coast, lakes, sites
 
 
 def seas(coast, lakes, cells):
@@ -250,7 +260,7 @@ def seas(coast, lakes, cells):
 FUEL = re.compile(r"petron|shell|caltex|sea ?oil|uni ?oil|clean ?fuel|phoenix|jetti|flying v|ptt|uno|total|metro oil", re.I)
 
 
-def name_restrooms(toilets, roads, places, seeds):
+def name_restrooms(toilets, roads, places, seeds, sites=(), known=None):
     """Most toilets have no name on the map, so they get the street or place next to them."""
     streets, towns = defaultdict(list), defaultdict(list)
     size = 500  # 0.005 degrees
@@ -264,6 +274,13 @@ def name_restrooms(toilets, roads, places, seeds):
                         streets[gx, gy].append((n, a, b))
     for o, n, lat, lon in places:
         towns[int(lon * 10), int(lat * 10)].append((o, n, lon, lat))
+
+    tree = STRtree([s for _, s in sites])
+
+    def inside_of(r):
+        """The mall, church, school or park that the restroom is in. The smallest one wins."""
+        p = Point(r["lon"], r["lat"])
+        return min(((sites[i][1].area, sites[i][0]) for i in tree.query(p, predicate="intersects")), default=(0, ""))[1] if len(sites) else ""
 
     def street(r):
         x, y = r["lon"] * 1e5, r["lat"] * 1e5
@@ -296,7 +313,9 @@ def name_restrooms(toilets, roads, places, seeds):
             far, st = street(r)
             town = near(r, (0, 1), 15_000)
             place = r.pop("place")
+            r["name"] = (known or {}).get(r["id"]) or r["name"]
             if not r["name"]:
+                place = place or inside_of(r)
                 if place:
                     r["name"] = f"{place}, {st}" if FUEL.search(place) and st else place
                 elif st and far < 60:
@@ -348,7 +367,7 @@ def main():
     p.add_argument("--out", default=OUT)
     a = p.parse_args()
     date = (osmium.io.Reader(a.pbf, osmium.osm.NOTHING).header().get("osmosis_replication_timestamp") or "")[:10]
-    roads, toilets, places, coast, lakes = read(a.pbf, tuple(map(float, a.box.split(","))))
+    roads, toilets, places, coast, lakes, sites = read(a.pbf, tuple(map(float, a.box.split(","))))
     if not roads:
         sys.exit("No streets in that file. Nothing was changed.")
     water, land = seas(coast, lakes, roads)
@@ -356,14 +375,16 @@ def main():
         seeds = [{**s, "name": re.sub(r" CR\b", "", s["name"], count=1)} for s in json.load(f)]
     os.makedirs(a.out, exist_ok=True)
     cells = write_cells(roads, water, date, a.out)
-    crs = name_restrooms(toilets, roads, places, seeds)
+    with open(os.path.join(ROOT, "data", "names.json"), encoding="utf8") as f:
+        known = json.load(f)
+    crs = name_restrooms(toilets, roads, places, seeds, sites, known)
     write_rows("restrooms.json", crs, a.out)
     rows = name_places(places)
     write_rows("places.json", rows, a.out)
     if not land.is_empty:
         with open(os.path.join(a.out, "land.json"), "w") as f:
             json.dump(rings(land, 3), f, separators=(",", ":"))
-    print(f"{len(cells)} squares, {sum(cells.values()) / 1024:.1f} MB, {sum(map(len, roads.values()))} streets, {len(crs)} restrooms, {len(rows)} places, map of {date or 'unknown date'}")
+    print(f"{len(cells)} squares, {sum(cells.values()) / 1024:.1f} MB, {sum(map(len, roads.values()))} streets, {len(crs)} restrooms, {len(rows)} places, largest square {max(cells.values())} KB, map of {date or 'unknown date'}")
 
 
 if __name__ == "__main__":

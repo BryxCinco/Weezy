@@ -60,7 +60,7 @@ export default function StreetMap({ view, world, country, dark, online, onPick, 
       if (hit && hit.far < 24) act.current.onPick(hit.d.id);
     });
     m.on("moveend", () => { const c = m.getCenter(); if (act.current.picking) act.current.onCenter({ lat: c.lat, lon: c.lng });
-      if (m.getZoom() >= 12.5) { const b = m.getBounds(); act.current.onView({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }); }
+      if (m.getZoom() >= 13) { const b = m.getBounds(); act.current.onView({ west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }); }
     });
     map.current = m;
     // Opened while hidden (a phone on the Settings screen): move the camera once there is a map to see

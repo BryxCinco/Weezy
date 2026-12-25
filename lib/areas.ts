@@ -2,7 +2,7 @@ import type { Roads } from "./roads.ts";
 import type { LatLon } from "./types";
 
 /**
- * The country is stored in squares of about 22 km. Only the squares around the
+ * The country is stored in squares of about 11 km. Only the squares around the
  * person, a place they look at or a trip are loaded. See scripts/build_map.py.
  */
 export interface AreaIndex { step: number; updated: string; /** Size of each square in KB */ cells: Record<string, number> }
@@ -24,7 +24,7 @@ export const boxAround = (p: LatLon, meters: number): Bounds => {
 };
 export const keysAround = (index: AreaIndex, points: LatLon[], meters: number): string[] => [...new Set(points.flatMap((p) => keysIn(index, boxAround(p, meters))))];
 /** Is there a street map for this spot? */
-export const isMapped = (index: AreaIndex, p: LatLon): boolean => `${at(p.lon, index.step)}-${at(p.lat, index.step)}` in index.cells;
+export const isMapped = (index: AreaIndex, p: LatLon): boolean => keysAround(index, [p], 2500).length > 0;
 export const boxOf = (key: string, step: number): Bounds => {
   const [x, y] = key.split("-").map(Number);
   return { west: x * step, south: y * step, east: (x + 1) * step, north: (y + 1) * step };

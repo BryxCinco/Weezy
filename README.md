@@ -23,7 +23,7 @@ Location and offline use need https, which Vercel gives you.
 
 ## Map of the whole country
 
-The country is stored in squares of about 22 km, and the app only loads the ones around you.
+The country is stored in squares of about 11 km, and the app only loads the ones around you.
 This folder starts with Metro Manila. The rest is built on GitHub, by itself, after the first upload:
 
 1. Open **Actions** to follow **Build the map of the Philippines**.
@@ -50,7 +50,7 @@ What people save stays in `localStorage`, under keys that start with `weezy.`.
 
 ## Restrooms picked by hand
 
-They are in `data/seeds.json` and are added the next time the map is built.
+They are in `data/seeds.json`, and better names for single restrooms are in `data/names.json`. Both are added the next time the map is built.
 
 ## Credits
 
