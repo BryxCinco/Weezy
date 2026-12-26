@@ -188,3 +188,32 @@ test("ask: a sort of place is not a place name", () => {
   assert.deepEqual([read("cr malapit sa Cubao station").kinds, read("cr malapit sa Cubao station").near], [[], "cubao station"]);
   assert.equal(read("may aircon na cr").needs.aircon, true);
 });
+/** A street of 540 m, and a footpath in a park north of it that the map never joins to the street */
+const park = (gap: number): Roads => {
+  const line = (lat: number, lons: number[]) => lons.map((x) => [12_100_000 + x, 1_460_000 + lat]);
+  const points = [...line(0, [0, 100, 200, 300, 400, 500]), ...line(gap, [300, 340, 380])];
+  return { count: 2, start: Int32Array.of(0, 6, 9), lon: Int32Array.from(points, (p) => p[0]), lat: Int32Array.from(points, (p) => p[1]), cls: Uint8Array.of(4, 5), name: [1, 0], names: ["", "Test Street"] };
+};
+const onStreet = { lat: 14.6, lon: 121.0005 }, inPark = { lat: 14.60042, lon: 121.0034 };
+test("route: reaches a place on a footpath that is not joined to the streets", () => {
+  const r = new LocalStreets(park(40), onStreet).from(onStreet).to(inPark);
+  assert.ok(r, "no route");
+  assert.ok(r.meters >= meters(onStreet, inPark) && r.meters < meters(onStreet, inPark) * 1.5);
+  assert.equal(r.streets.length, r.path.length - 1);
+});
+test("route: starts from a footpath that is not joined to the streets", () => {
+  const r = new LocalStreets(park(40), onStreet).from(inPark).to(onStreet);
+  assert.ok(r, "no route");
+  assert.ok(r.meters >= meters(onStreet, inPark) && r.meters < meters(onStreet, inPark) * 1.5);
+  assert.deepEqual(r.path[0], inPark);
+});
+test("route: a footpath too far from any street stays out of reach", () => {
+  assert.equal(new LocalStreets(park(400), onStreet).from(onStreet).to({ lat: 14.60402, lon: 121.0034 }), null);
+});
+test("route: Ayala Triangle is closer than Dowell Tower from Ayala Avenue", () => {
+  const ayala = { lat: 14.5547, lon: 121.0244 };
+  const walk = new LocalStreets(roads, ayala).from(ayala);
+  const to = (id: string) => walk.to(crs.find((c) => c.id === id)!)?.meters ?? Infinity;
+  assert.ok(to("n3305192579") < 400, `${to("n3305192579")} m`);
+  assert.ok(to("seed-22") < to("n14143922867"));
+});

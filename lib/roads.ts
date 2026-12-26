@@ -75,10 +75,16 @@ export interface Reach {
 
 interface Snap { a: number; b: number; road: number; p: XY; off: number }
 const MAX_SNAP_M = 250;
+/** A footpath this close to a street is open to it, even if the map does not join the two */
+const DOOR_M = 40;
+/** A spot on a separate footpath from which people step over to a street */
+interface Door { node: number; street: Snap }
 /** Getting to a crossing, footbridge or underpass and waiting there */
 const CROSSING_M = 80;
 /** Marks a piece of the path that crosses a divided road */
 const CROSS = "cross ";
+/** Stepping from a footpath to a street, which is on no road */
+const NO_ROAD = -Infinity;
 const lengthOf = (path: LatLon[]): number => path.reduce((sum, p, i) => (i ? sum + meters(path[i - 1], p) : 0), 0);
 
 /** The walkable streets around a point. Build once, then ask from many spots inside it. */
@@ -91,6 +97,11 @@ export class LocalStreets {
   private road: number[][] = [];
   private segments: [number, number, number][] = [];
   private roads: Roads;
+  /** Which connected piece of the network each point is in */
+  private piece: Int32Array;
+  /** The largest piece: the streets. The others are footpaths that the map does not join to them. */
+  private main = -1;
+  private known = new Map<number, Door[]>();
 
   constructor(roads: Roads, center: LatLon, radius = 3000) {
     this.roads = roads;
@@ -129,6 +140,15 @@ export class LocalStreets {
       }
     }
     this.addCrossings();
+    this.piece = new Int32Array(this.xy.length).fill(-1);
+    let most = 0;
+    for (let i = 0; i < this.xy.length; i++) {
+      if (this.piece[i] !== -1) continue;
+      const found = [i];
+      this.piece[i] = i;
+      for (let k = 0; k < found.length; k++) for (const n of this.next[found[k]]) if (this.piece[n] === -1) { this.piece[n] = i; found.push(n); }
+      if (found.length > most) { most = found.length; this.main = i; }
+    }
   }
 
   /**
@@ -174,10 +194,34 @@ export class LocalStreets {
     return meters(p, this.center) < this.radius / 3;
   }
 
+  /** Where a separate footpath meets the streets: every close spot, or else the closest one. */
+  private doors(piece: number): Door[] {
+    let doors = this.known.get(piece);
+    if (!doors) {
+      const nodes: number[] = [];
+      this.piece.forEach((p, node) => { if (p === piece) nodes.push(node); });
+      // Only the streets around the footpath, or a large area takes a second
+      const xs = nodes.map((n) => this.xy[n].x), ys = nodes.map((n) => this.xy[n].y);
+      const west = Math.min(...xs) - MAX_SNAP_M, east = Math.max(...xs) + MAX_SNAP_M, south = Math.min(...ys) - MAX_SNAP_M, north = Math.max(...ys) + MAX_SNAP_M;
+      const streets = this.segments.filter(([a, b]) => {
+        const A = this.xy[a], B = this.xy[b];
+        return this.piece[a] === this.main && Math.max(A.x, B.x) > west && Math.min(A.x, B.x) < east && Math.max(A.y, B.y) > south && Math.min(A.y, B.y) < north;
+      });
+      const all = nodes.flatMap((node) => { const street = this.closest(this.xy[node], streets); return street ? [{ node, street }] : []; });
+      all.sort((a, b) => a.street.off - b.street.off);
+      doors = all.filter((d, i) => i === 0 || d.street.off <= DOOR_M);
+      this.known.set(piece, doors);
+    }
+    return doors;
+  }
+
   private snap(at: LatLon): Snap | null {
-    const q = toXY(at, this.center.lat);
+    return this.closest(toXY(at, this.center.lat));
+  }
+
+  private closest(q: XY, segments = this.segments): Snap | null {
     let best: Snap | null = null;
-    for (const [a, b, road] of this.segments) {
+    for (const [a, b, road] of segments) {
       const A = this.xy[a];
       const B = this.xy[b];
       const dx = B.x - A.x;
@@ -191,6 +235,7 @@ export class LocalStreets {
   }
 
   private street(road: number): string {
+    if (road === NO_ROAD) return "";
     const name = this.roads.names[this.roads.name[road < 0 ? -road - 1 : road]] ?? "";
     return road < 0 ? CROSS + name : name.length > 1 ? name : "";
   }
@@ -204,11 +249,17 @@ export class LocalStreets {
     const by = new Int32Array(this.xy.length).fill(-1);
     const heap = new Heap();
     const gap = (id: number, p: XY) => Math.hypot(this.xy[id].x - p.x, this.xy[id].y - p.y);
-    for (const id of [s.a, s.b]) {
-      dist[id] = s.off + gap(id, s.p);
-      heap.push(dist[id], id);
-    }
-    while (heap.size) {
+    // Stepping between a footpath and a street: the spot on the street, and the street
+    const step = new Map<number, { p: XY; before: number; after: number }>();
+    const reached = (id: number, d: number, from: number) => {
+      if (d >= dist[id]) return false;
+      dist[id] = d;
+      prev[id] = from;
+      heap.push(d, id);
+      return true;
+    };
+    for (const id of [s.a, s.b]) reached(id, s.off + gap(id, s.p), -1);
+    const spread = () => { while (heap.size) {
       const [d, id] = heap.pop();
       if (d > dist[id]) continue;
       if (d > limit) break;
@@ -219,14 +270,33 @@ export class LocalStreets {
           dist[near[k]] = nd;
           prev[near[k]] = id;
           by[near[k]] = this.road[id][k];
+          step.delete(near[k]);
           heap.push(nd, near[k]);
         }
       }
+    } };
+    spread();
+    const home = this.piece[s.a];
+    if (home !== this.main) {
+      for (const { node, street: t } of this.doors(home)) for (const id of [t.a, t.b]) if (reached(id, dist[node] + t.off + gap(id, t.p), node)) step.set(id, { p: t.p, before: NO_ROAD, after: t.road });
+      spread();
     }
+    const entered = new Set([home, this.main]);
+    /** Separate footpaths are only walked on to reach a place there, never as a short cut */
+    const enter = (piece: number) => {
+      entered.add(piece);
+      for (const { node, street: t } of this.doors(piece)) {
+        for (const id of [t.a, t.b]) if (reached(node, dist[id] + gap(id, t.p) + t.off, id)) step.set(node, { p: t.p, before: t.road, after: NO_ROAD });
+        const same = (t.a === s.a && t.b === s.b) || (t.a === s.b && t.b === s.a);
+        if (same && reached(node, s.off + Math.hypot(t.p.x - s.p.x, t.p.y - s.p.y) + t.off, -1)) step.set(node, { p: t.p, before: s.road, after: NO_ROAD });
+      }
+      spread();
+    };
     return {
       to: (goal) => {
         const g = this.snap(goal);
         if (!g) return null;
+        if (!entered.has(this.piece[g.a])) enter(this.piece[g.a]);
         const sameStreet = (g.a === s.a && g.b === s.b) || (g.a === s.b && g.b === s.a);
         const direct = sameStreet ? s.off + Math.hypot(g.p.x - s.p.x, g.p.y - s.p.y) + g.off : Infinity;
         const via = [g.a, g.b].map((id) => ({ id, m: dist[id] + gap(id, g.p) + g.off })).sort((x, y) => x.m - y.m)[0];
@@ -240,12 +310,19 @@ export class LocalStreets {
         ids.reverse();
         const first = this.street(s.road);
         const last = this.street(g.road);
-        const path = [origin, toLatLon(s.p, this.center.lat), ...ids.map((id) => toLatLon(this.xy[id], this.center.lat)), toLatLon(g.p, this.center.lat), goal];
+        const middle: XY[] = [], streets: string[] = [];
+        ids.forEach((id, i) => {
+          const over = step.get(id);
+          if (over) { middle.push(over.p); streets.push(this.street(over.before)); }
+          middle.push(this.xy[id]);
+          streets.push(over ? this.street(over.after) : i ? this.street(by[id]) : first);
+        });
+        const path = [origin, ...[s.p, ...middle, g.p].map((p) => toLatLon(p, this.center.lat)), goal];
         return {
           meters: total,
           length: lengthOf(path),
           path,
-          streets: [first, ...ids.map((id, i) => (i ? this.street(by[id]) : first)), last, last],
+          streets: [first, ...streets, last, last],
         };
       },
     };
